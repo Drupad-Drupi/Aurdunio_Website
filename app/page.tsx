@@ -7,6 +7,8 @@ import StudentCard from "../components/StudentCard";
 import NewsCard from "../components/NewsCard";
 import FaceStatusCard from "../components/FaceStatusCard";
 import RelayCard from "../components/RelayCard";
+import VoiceWave from "../components/VoiceWave";
+import AIOrb from "../components/AIOrb";
 
 export default function Home() {
   return (
@@ -21,8 +23,8 @@ export default function Home() {
       
       <div className="max-w-7xl mx-auto relative z-10">
         
-        {/* Futuristic Dashboard Title */}
-        <div className="mb-10 flex flex-col gap-1">
+        {/* Futuristic Dashboard Header */}
+        <div className="mb-8 flex flex-col items-center text-center gap-2">
           <h1 className="text-5xl font-extrabold tracking-tight bg-gradient-to-r from-white via-zinc-200 to-zinc-500 bg-clip-text text-transparent drop-shadow-[0_0_30px_rgba(255,255,255,0.05)]">
             Reflect AI
           </h1>
@@ -31,8 +33,18 @@ export default function Home() {
           </p>
         </div>
 
+        {/* Central Interactive AI Orb */}
+        <div className="mb-10 flex justify-center items-center">
+          <AIOrb />
+        </div>
+
+        {/* Live Audio Feedback Layer */}
+        <div className="mb-12 max-w-xl mx-auto">
+          <VoiceWave />
+        </div>
+
         {/* Dashboard Grid Structure */}
-        <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3 mt-10">
           <ClockCard />
           <WeatherCard />
 
