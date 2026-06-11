@@ -1,6 +1,8 @@
+// components/RelayCard.tsx
 "use client";
 
 import { useState } from "react";
+import GlassCard from "./GlassCard";
 
 export default function RelayCard() {
   const [devices, setDevices] = useState({
@@ -18,38 +20,41 @@ export default function RelayCard() {
   };
 
   return (
-    <div className="rounded-2xl border border-zinc-700 bg-zinc-900 p-6 text-white shadow-lg">
-      <h2 className="text-2xl font-semibold mb-4">
-        ⚡ Home Automation
-      </h2>
+    <GlassCard>
+      <div className="flex items-center gap-2 mb-4">
+        <span className="text-xl">⚡</span>
+        <h2 className="text-lg font-medium tracking-wide text-zinc-400 uppercase text-xs">
+          Relay Actuators
+        </h2>
+      </div>
 
-      <div className="space-y-3">
-
+      <div className="grid grid-cols-2 gap-3">
         {Object.entries(devices).map(([name, status]) => (
-          <div
+          <button
             key={name}
-            className="flex items-center justify-between"
+            onClick={() => toggle(name as keyof typeof devices)}
+            className={`flex flex-col justify-between items-start p-3 rounded-xl border transition-all duration-200 text-left ${
+              status
+                ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-400 shadow-[0_0_15px_rgba(16,185,129,0.1)]"
+                : "bg-white/[0.02] border-white/[0.05] text-zinc-400 hover:bg-white/[0.05]"
+            }`}
           >
-            <span className="capitalize">
+            <span className="text-xs font-mono uppercase tracking-wider text-zinc-500 mb-2">
               {name}
             </span>
-
-            <button
-              onClick={() =>
-                toggle(name as keyof typeof devices)
-              }
-              className={`px-4 py-2 rounded-lg font-semibold transition ${
-                status
-                  ? "bg-green-600 hover:bg-green-700"
-                  : "bg-red-600 hover:bg-red-700"
-              }`}
-            >
-              {status ? "ON" : "OFF"}
-            </button>
-          </div>
+            <div className="flex items-center justify-between w-full">
+              <span className="text-sm font-semibold text-white capitalize">
+                {name}
+              </span>
+              <span className={`text-xs font-bold font-mono px-1.5 py-0.5 rounded ${
+                status ? "bg-emerald-400/20" : "bg-zinc-800"
+              }`}>
+                {status ? "ON" : "OFF"}
+              </span>
+            </div>
+          </button>
         ))}
-
       </div>
-    </div>
+    </GlassCard>
   );
 }

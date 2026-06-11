@@ -1,23 +1,19 @@
+import GlassCard from "./GlassCard";
+
 export default function WeatherCard() {
   return (
-    <div className="rounded-2xl border border-zinc-700 bg-zinc-900 p-6 text-white shadow-lg">
+    <GlassCard>
       <h2 className="text-2xl font-semibold mb-4">
-        🌤️ Weather
+        🌤 Weather
       </h2>
 
-      <div className="space-y-2">
-        <p className="text-4xl font-bold">
-          28°C
-        </p>
+      <p className="text-5xl font-bold">
+        28°
+      </p>
 
-        <p className="text-lg">
-          Sunny ☀️
-        </p>
-
-        <p className="text-sm text-zinc-400">
-          Bengaluru, India
-        </p>
-      </div>
-    </div>
+      <p className="text-lg text-slate-300 mt-2">
+        Sunny • Bengaluru
+      </p>
+    </GlassCard>
   );
 }

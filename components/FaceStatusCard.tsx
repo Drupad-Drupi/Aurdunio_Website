@@ -1,37 +1,42 @@
+// components/FaceStatusCard.tsx
+import GlassCard from "./GlassCard";
+
 export default function FaceStatusCard() {
   const isRecognized = false;
   const userName = "Guest";
 
   return (
-    <div className="rounded-2xl border border-zinc-700 bg-zinc-900 p-6 text-white shadow-lg">
-      <h2 className="text-2xl font-semibold mb-4">
-        👤 Face Status
-      </h2>
-
-      <div className="space-y-3">
-
-        <div className="flex justify-between">
-          <span>Face Detected</span>
-          <span className="font-bold text-green-400">
-            Yes
-          </span>
-        </div>
-
-        <div className="flex justify-between">
-          <span>Status</span>
-          <span className="font-bold">
-            {isRecognized ? "Recognized" : "Guest Mode"}
-          </span>
-        </div>
-
-        <div className="flex justify-between">
-          <span>User</span>
-          <span className="font-bold text-cyan-400">
-            {userName}
-          </span>
-        </div>
-
+    <GlassCard>
+      <div className="flex items-center gap-2 mb-4">
+        <span className="text-xl">👤</span>
+        <h2 className="text-lg font-medium tracking-wide text-zinc-400 uppercase text-xs">
+          Biometric Status
+        </h2>
       </div>
-    </div>
+
+      <div className="space-y-4">
+        <div className="flex justify-between items-center border-b border-white/[0.04] pb-2">
+          <span className="text-sm text-zinc-400">Face Scanner</span>
+          <span className="flex items-center gap-1.5 text-emerald-400 text-sm font-medium">
+            <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+            Active
+          </span>
+        </div>
+
+        <div className="flex justify-between items-center border-b border-white/[0.04] pb-2">
+          <span className="text-sm text-zinc-400">System Mode</span>
+          <span className="text-sm font-medium font-mono text-zinc-300">
+            {isRecognized ? "Authenticated" : "Guest Sandbox"}
+          </span>
+        </div>
+
+        <div className="flex justify-between items-center">
+          <span className="text-sm text-zinc-400">Current Session</span>
+          <span className="text-sm font-bold tracking-wider text-cyan-400 font-mono">
+            {userName.toUpperCase()}
+          </span>
+        </div>
+      </div>
+    </GlassCard>
   );
 }

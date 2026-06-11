@@ -1,30 +1,28 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Card, CardContent } from "@/components/ui/card";
+import GlassCard from "./GlassCard";
 
 export default function ClockCard() {
   const [time, setTime] = useState(new Date());
 
   useEffect(() => {
-    const interval = setInterval(() => {
+    const timer = setInterval(() => {
       setTime(new Date());
     }, 1000);
 
-    return () => clearInterval(interval);
+    return () => clearInterval(timer);
   }, []);
 
   return (
-    <Card>
-      <CardContent className="p-6">
-        <p className="text-5xl font-bold">
-          {time.toLocaleTimeString()}
-        </p>
+    <GlassCard>
+      <p className="text-6xl font-bold tracking-wider">
+        {time.toLocaleTimeString()}
+      </p>
 
-        <p className="text-muted-foreground mt-2">
-          {time.toDateString()}
-        </p>
-      </CardContent>
-    </Card>
+      <p className="text-slate-300 mt-3">
+        {time.toDateString()}
+      </p>
+    </GlassCard>
   );
 }

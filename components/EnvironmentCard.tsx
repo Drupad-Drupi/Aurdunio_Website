@@ -1,34 +1,34 @@
+// components/EnvironmentCard.tsx
+import GlassCard from "./GlassCard";
+
 export default function EnvironmentCard() {
   return (
-    <div className="rounded-2xl border border-zinc-700 bg-zinc-900 p-6 text-white shadow-lg">
-      <h2 className="text-2xl font-semibold mb-4">
-        🌿 Environment
-      </h2>
+    <GlassCard>
+      <div className="flex items-center gap-2 mb-4">
+        <span className="text-xl">🌿</span>
+        <h2 className="text-lg font-medium tracking-wide text-zinc-400 uppercase text-xs">
+          Environment
+        </h2>
+      </div>
 
-      <div className="space-y-3">
-
-        <div className="flex justify-between">
-          <span>Room Temperature</span>
-          <span className="font-bold">
-            27°C
-          </span>
+      <div className="space-y-4">
+        <div className="flex justify-between items-baseline border-b border-white/[0.04] pb-2">
+          <span className="text-sm text-zinc-400">Room Temperature</span>
+          <span className="text-2xl font-light text-white font-mono">27°C</span>
         </div>
 
-        <div className="flex justify-between">
-          <span>Humidity</span>
-          <span className="font-bold text-blue-400">
-            62%
-          </span>
+        <div className="flex justify-between items-baseline border-b border-white/[0.04] pb-2">
+          <span className="text-sm text-zinc-400">Humidity</span>
+          <span className="text-2xl font-light text-blue-400 font-mono">62%</span>
         </div>
 
-        <div className="flex justify-between">
-          <span>Air Quality</span>
-          <span className="font-bold text-green-400">
+        <div className="flex justify-between items-baseline">
+          <span className="text-sm text-zinc-400">Air Quality</span>
+          <span className="text-base font-medium px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-xs">
             Good
           </span>
         </div>
-
       </div>
-    </div>
+    </GlassCard>
   );
 }
