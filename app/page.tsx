@@ -1,4 +1,6 @@
-// app/page.tsx
+'use client';
+
+import SmartMirror from '@/components/SmartMirror';
 import ClockCard from "../components/ClockCard";
 import WeatherCard from "../components/WeatherCard";
 import HealthCard from "../components/HealthCard";
@@ -12,48 +14,44 @@ import AIOrb from "../components/AIOrb";
 
 export default function Home() {
   return (
-    <main 
-      className="min-h-screen bg-[#030305] text-white p-8 relative overflow-hidden
-                 [background-image:radial-gradient(rgba(255,255,255,0.05)_1px,transparent_1px)] 
-                 [background-size:32px_32px]"
-    >
-      {/* Cinematic Ambient Glow Layers */}
-      <div className="absolute top-[-20%] left-[-10%] w-[60rem] h-[60rem] rounded-full bg-blue-500/[0.04] blur-[150px] pointer-events-none mix-blend-screen animate-pulse duration-[10s]" />
-      <div className="absolute bottom-[-15%] right-[-10%] w-[50rem] h-[50rem] rounded-full bg-cyan-500/[0.03] blur-[130px] pointer-events-none mix-blend-screen animate-pulse duration-[14s]" />
+    <main className="min-h-screen bg-black text-white relative overflow-hidden">
       
-      <div className="max-w-7xl mx-auto relative z-10">
+      {/* ── BACKGROUND MIRROR ENGINE LAYER ── */}
+      <div className="absolute inset-0 z-0 w-full h-full pointer-events-none">
+        <SmartMirror />
+      </div>
+
+      {/* ── USER INTERFACE DASHBOARD FOREGROUND OVERLAY ── */}
+      <div className="relative z-10 p-8 max-w-7xl mx-auto min-h-screen flex flex-col justify-center">
         
         {/* Futuristic Dashboard Header */}
-        <div className="mb-8 flex flex-col items-center text-center gap-2">
-          <h1 className="text-5xl font-extrabold tracking-tight bg-gradient-to-r from-white via-zinc-200 to-zinc-500 bg-clip-text text-transparent drop-shadow-[0_0_30px_rgba(255,255,255,0.05)]">
+        <div className="mb-6 flex flex-col items-center text-center gap-1 drop-shadow-[0_4px_12px_rgba(0,0,0,0.95)]">
+          <h1 className="text-5xl font-extrabold tracking-tight bg-gradient-to-r from-white via-zinc-200 to-zinc-400 bg-clip-text text-transparent">
             Reflect AI
           </h1>
-          <p className="text-xs font-mono uppercase tracking-[0.3em] text-zinc-500">
+          <p className="text-xs font-mono uppercase tracking-[0.3em] text-zinc-400">
             Intelligent Mirror Core Systems OS
           </p>
         </div>
 
         {/* Central Interactive AI Orb */}
-        <div className="mb-10 flex justify-center items-center">
+        <div className="mb-6 flex justify-center items-center drop-shadow-[0_4px_20px_rgba(0,0,0,0.9)]">
           <AIOrb />
         </div>
 
         {/* Live Audio Feedback Layer */}
-        <div className="mb-12 max-w-xl mx-auto">
+        <div className="mb-8 max-w-xl mx-auto w-full drop-shadow-[0_4px_12px_rgba(0,0,0,0.95)]">
           <VoiceWave />
         </div>
 
         {/* Dashboard Grid Structure */}
-        <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3 mt-10">
+        <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3 mt-4">
           <ClockCard />
           <WeatherCard />
-
           <HealthCard />
           <EnvironmentCard />
-
           <StudentCard />
           <NewsCard />
-
           <FaceStatusCard />
           <RelayCard />
         </div>

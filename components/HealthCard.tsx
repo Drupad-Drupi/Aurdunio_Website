@@ -1,15 +1,46 @@
 // components/HealthCard.tsx
+"use client";
+
+import { useState, useEffect } from "react";
 import GlassCard from "./GlassCard";
 
 export default function HealthCard() {
-  // Real-world dashboard state simulation
+  // 1. Initialize dynamic states
+  const [heartRate, setHeartRate] = useState<number | "--">("--");
+  const [spo2, setSpo2] = useState<number | "--">("--");
+  const [bodyTemp, setBodyTemp] = useState<number | "--">(36.8); // Keeping as fallback or template placeholder
+
+  // 2. Fetch biometric data on a 5-second polling interval
+  useEffect(() => {
+    async function fetchData() {
+      try {
+        const res = await fetch("/api/health");
+        const data = await res.json();
+
+        setHeartRate(data.heartRate);
+        setSpo2(data.spo2);
+        if (data.bodyTemp) setBodyTemp(data.bodyTemp);
+      } catch (error) {
+        console.error("Failed to fetch health data:", error);
+      }
+    }
+
+    fetchData();
+
+    const interval = setInterval(fetchData, 5000);
+
+    return () => clearInterval(interval);
+  }, []);
+
+  // 3. Inject live state values into the metrics matrix
   const metrics = [
     {
       label: "Heart Rate",
-      value: 100,
+      value: heartRate,
       unit: "bpm",
-      // Rules: <60 or >100 is Red (Critical), 60-90 is Green (Normal), 91-100 is Yellow (Warning)
-      getColor: (val: number) => {
+      // Rules: <60 or >100 is Red, 60-90 is Green, 91-100 is Yellow
+      getColor: (val: number | "--") => {
+        if (val === "--") return "text-zinc-500 font-light";
         if (val < 60 || val > 100) return "text-rose-400 font-bold drop-shadow-[0_0_10px_rgba(244,63,94,0.2)]";
         if (val > 90) return "text-amber-400 font-medium";
         return "text-emerald-400 font-light";
@@ -17,10 +48,11 @@ export default function HealthCard() {
     },
     {
       label: "SpO₂ Level",
-      value: 98,
+      value: spo2,
       unit: "%",
-      // Rules: >=95% is Green (Normal), 90-94% is Yellow (Warning), <90% is Red (Critical)
-      getColor: (val: number) => {
+      // Rules: >=95% is Green, 90-94% is Yellow, <90% is Red
+      getColor: (val: number | "--") => {
+        if (val === "--") return "text-zinc-500 font-light";
         if (val >= 95) return "text-emerald-400 font-light";
         if (val >= 90) return "text-amber-400 font-medium";
         return "text-rose-400 font-bold drop-shadow-[0_0_10px_rgba(244,63,94,0.2)]";
@@ -28,10 +60,11 @@ export default function HealthCard() {
     },
     {
       label: "Body Temperature",
-      value: 36.8,
+      value: bodyTemp,
       unit: "°C",
-      // Rules: 36.1 - 37.2 is Green (Normal), 37.3 - 38.0 is Yellow, >38.0 or <36.0 is Red
-      getColor: (val: number) => {
+      // Rules: 36.1 - 37.2 is Green, 37.3 - 38.0 is Yellow, >38.0 or <36.0 is Red
+      getColor: (val: number | "--") => {
+        if (val === "--") return "text-zinc-500 font-light";
         if (val < 36.0 || val > 38.0) return "text-rose-400 font-bold drop-shadow-[0_0_10px_rgba(244,63,94,0.2)]";
         if (val >= 37.3) return "text-amber-400 font-medium";
         return "text-emerald-400 font-light";
