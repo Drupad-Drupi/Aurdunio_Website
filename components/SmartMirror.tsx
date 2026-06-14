@@ -138,10 +138,14 @@ export default function SmartMirror() {
         video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' },
       });
       streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        videoRef.current.onloadedmetadata = () => {
-          videoRef.current?.play();
+      
+      const currentVideo = videoRef.current;
+      if (currentVideo) {
+        currentVideo.srcObject = stream;
+        currentVideo.onloadedmetadata = () => {
+          currentVideo.play().catch(() => {
+            // Catch play interruptions or autoplay blocks gracefully
+          });
           setCamActive(true);
           setCamError('');
           startDraw();
@@ -316,7 +320,12 @@ export default function SmartMirror() {
 
 // ─── Action row sub-component ──────────────────────────────────────────────────
 
-function ActionRow({ Icon, label }: { Icon: () => JSX.Element; label: string }) {
+interface ActionRowProps {
+  Icon: React.ComponentType;
+  label: string;
+}
+
+function ActionRow({ Icon, label }: ActionRowProps) {
   const [hovered, setHovered] = useState(false);
   return (
     <div
@@ -366,7 +375,6 @@ const s: Record<string, React.CSSProperties> = {
   overlay: {
     position: 'absolute',
     inset: 0,
-    // Heavier at corners so text edges stay legible; lighter centre keeps face visible
     background:
       'radial-gradient(ellipse 70% 60% at 50% 50%, rgba(0,0,0,0.10) 0%, rgba(0,0,0,0.55) 100%)',
     pointerEvents: 'none',
@@ -464,13 +472,11 @@ const s: Record<string, React.CSSProperties> = {
     fontFamily: MONO,
   },
   clockTime: {
-    // Fluid size: big on large screens, smaller on mobile
     fontSize: 'clamp(60px, 11vw, 104px)',
     fontWeight: 200,
     letterSpacing: '-0.02em',
     lineHeight: 1,
     color: '#fff',
-    // subtle glow — just enough to lift off the reflection
     textShadow: '0 0 60px rgba(255,255,255,0.10)',
     fontFamily: MONO,
   },
