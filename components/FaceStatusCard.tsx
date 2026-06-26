@@ -1,3 +1,4 @@
+// components/FaceStatusCard.tsx
 "use client";
 
 import { useEffect, useState } from "react";
@@ -9,31 +10,56 @@ export default function FaceStatusCard() {
 
   useEffect(() => {
     async function fetchData() {
-      const res = await fetch("/api/face");
-      const data = await res.json();
+      try {
+        const res = await fetch(
+          "http://192.168.1.108:5000/api/camera"
+        );
 
-      setIsRecognized(data.detected);
-      setUserName(data.name);
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+
+        const data = await res.json();
+
+        // Map Flask boolean logic safely
+        setIsRecognized(data.faceDetected);
+        
+        setUserName(
+          data.faceDetected ? "Drupad" : "Guest"
+        );
+
+      } catch (error) {
+        console.error("Camera fetch failed:", error);
+
+        // Fallback baseline states on failure or disconnect
+        setIsRecognized(false);
+        setUserName("Guest");
+      }
     }
 
+    // Initial load execution on component mount
     fetchData();
 
+    // Setup real-time polling every 5 seconds
     const interval = setInterval(fetchData, 5000);
 
+    // Clean up interval on component unmount to prevent memory leaks
     return () => clearInterval(interval);
   }, []);
 
   return (
     <GlassCard>
+      {/* Component Header */}
       <div className="flex items-center gap-2 mb-4">
         <span className="text-xl">👤</span>
-
-        <h2 className="text-lg font-medium tracking-wide text-zinc-400 uppercase text-xs">
+        <h2 className="text-xs font-medium tracking-wide text-zinc-400 uppercase">
           Biometric Status
         </h2>
       </div>
 
+      {/* Camera & Recognition Stack */}
       <div className="space-y-4">
+        {/* Face Scanner Status Indicator Row */}
         <div className="flex justify-between items-center border-b border-white/[0.04] pb-2">
           <span className="text-sm text-zinc-400">Face Scanner</span>
 
@@ -47,11 +73,11 @@ export default function FaceStatusCard() {
                 isRecognized ? "bg-emerald-400" : "bg-amber-400"
               }`}
             />
-
             {isRecognized ? "Detected" : "Searching"}
           </span>
         </div>
 
+        {/* System Mode Context Row */}
         <div className="flex justify-between items-center border-b border-white/[0.04] pb-2">
           <span className="text-sm text-zinc-400">System Mode</span>
 
@@ -60,6 +86,7 @@ export default function FaceStatusCard() {
           </span>
         </div>
 
+        {/* Identity Token Display Row */}
         <div className="flex justify-between items-center">
           <span className="text-sm text-zinc-400">Current Session</span>
 

@@ -1,14 +1,16 @@
 // components/GlassCard.tsx
-import { ReactNode } from "react";
+import { ReactNode, ComponentPropsWithoutRef } from "react";
 
-interface GlassCardProps {
+// Extending ComponentPropsWithoutRef ensures standard HTML behaviors like onClick work automatically
+interface GlassCardProps extends ComponentPropsWithoutRef<"div"> {
   children: ReactNode;
   className?: string;
 }
 
-export default function GlassCard({ children, className = "" }: GlassCardProps) {
+export default function GlassCard({ children, className = "", ...props }: GlassCardProps) {
   return (
     <div
+      {...props} // Spreads onClick and other interactive mouse properties onto the outer HTML element
       className={`
         relative overflow-hidden
         rounded-2xl

@@ -2,6 +2,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { API_BASE_URL } from "@/lib/config";
 import GlassCard from "./GlassCard";
 
 interface RelayState {
@@ -12,7 +13,7 @@ interface RelayState {
 }
 
 export default function RelayCard() {
-  // 1. Initialize state with explicit API payload keys
+  // 1. Initialize state with explicit API payload keys matching the Flask backend
   const [relays, setRelays] = useState<RelayState>({
     studyLight: false,
     fan: false,
@@ -20,32 +21,45 @@ export default function RelayCard() {
     nightLamp: false,
   });
 
-  // 2. Fetch initial states on component mount
+  // 2. Fetch initial global states from the pluralized endpoint on component mount
   useEffect(() => {
-    fetch("/api/relay")
+    fetch(`${API_BASE_URL}/relays`)
       .then((res) => res.json())
       .then(setRelays)
-      .catch((err) => console.error("Failed to fetch initial relay states:", err));
+      .catch((err) =>
+        console.error("Failed to fetch initial relay states:", err)
+      );
   }, []);
 
-  // 3. Toggle state via POST request to the API
+  // 3. Toggle single relay state via payload-driven POST request
   async function toggleRelay(relay: keyof RelayState) {
     const newState = !relays[relay];
 
     try {
-      const res = await fetch("/api/relay", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          relay,
-          state: newState,
-        }),
-      });
+      const res = await fetch(
+        `${API_BASE_URL}/relays`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            relay,
+            state: newState,
+          }),
+        }
+      );
 
       const data = await res.json();
-      setRelays(data);
+
+      // Given your backend returns a confirmation block: {"success": true, "relay": "...", "state": ...}
+      // Update our local tracking state object cleanly for that single entry
+      if (data.success) {
+        setRelays((prev) => ({
+          ...prev,
+          [data.relay]: data.state,
+        }));
+      }
     } catch (err) {
       console.error(`Failed to toggle relay: ${relay}`, err);
     }
@@ -58,13 +72,15 @@ export default function RelayCard() {
 
   return (
     <GlassCard>
+      {/* Component Header */}
       <div className="flex items-center gap-2 mb-4">
         <span className="text-xl">⚡</span>
-        <h2 className="text-lg font-medium tracking-wide text-zinc-400 uppercase text-xs">
+        <h2 className="text-xs font-medium tracking-wide text-zinc-400 uppercase">
           Relay Actuators
         </h2>
       </div>
 
+      {/* Grid Switch Interface */}
       <div className="grid grid-cols-2 gap-3">
         {Object.entries(relays).map(([name, status]) => {
           const relayKey = name as keyof RelayState;

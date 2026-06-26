@@ -1,5 +1,6 @@
 'use client';
 
+import { useRouter } from "next/navigation";
 import SmartMirror from '@/components/SmartMirror';
 import ClockCard from "../components/ClockCard";
 import WeatherCard from "../components/WeatherCard";
@@ -11,8 +12,11 @@ import FaceStatusCard from "../components/FaceStatusCard";
 import RelayCard from "../components/RelayCard";
 import VoiceWave from "../components/VoiceWave";
 import AIOrb from "../components/AIOrb";
+import GlassCard from "../components/GlassCard"; // Imported to match your custom styling card element
 
 export default function Home() {
+  const router = useRouter();
+
   return (
     <main className="min-h-screen bg-black text-white relative overflow-hidden">
       
@@ -54,6 +58,28 @@ export default function Home() {
           <NewsCard />
           <FaceStatusCard />
           <RelayCard />
+
+          {/* ── INTERACTIVE SECURITY GATEWAY MODULE ── */}
+          <GlassCard
+            onClick={() => router.push("/fingerprint")}
+            className="cursor-pointer group hover:border-zinc-500/30 transition-all duration-300 flex flex-col justify-between"
+          >
+            <div className="flex items-center gap-2 mb-4">
+              <span className="text-xl">🔐</span>
+              <h2 className="text-xs font-medium tracking-wide text-zinc-400 uppercase">
+                Fingerprint System
+              </h2>
+            </div>
+            
+            <div className="space-y-1">
+              <p className="text-2xl font-light text-zinc-200 group-hover:text-white transition-colors">
+                Biometric Gateway
+              </p>
+              <p className="text-xs text-zinc-500 font-sans">
+                Click to Register or Verify Identity
+              </p>
+            </div>
+          </GlassCard>
         </div>
 
       </div>
