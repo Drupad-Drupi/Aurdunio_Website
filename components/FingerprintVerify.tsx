@@ -16,7 +16,7 @@ export default function FingerprintVerify() {
 
     try {
       // Corrected path to include /api/ matching the unified app.py blueprint
-      const res = await fetch(`${API_BASE_URL}/fingerprint/verify`);
+      const res = await fetch(`${API_BASE_URL}/api/fingerprint/verify`);
       
       console.log("HTTP Status Code:", res.status);
       
