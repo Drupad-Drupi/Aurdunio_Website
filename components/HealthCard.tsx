@@ -16,10 +16,10 @@ export default function HealthCard() {
   const checkHealth = async () => {
     setLoading(true);
     try {
-      console.log("Triggering on-demand check:", `${API_BASE_URL}/health`);
+      // Fixed: Added the missing /api route prefix to target the Flask route handler perfectly
+      console.log("Triggering on-demand check:", `${API_BASE_URL}/api/health`);
 
-      // Enforced clean POST method signature exactly as requested
-      const res = await fetch(`${API_BASE_URL}/health`, {
+      const res = await fetch(`${API_BASE_URL}/api/health`, {
         method: "POST",
       });
 
@@ -94,7 +94,7 @@ export default function HealthCard() {
           </h2>
         </div>
 
-        {/* Premium On-demand Scan Trigger */}
+        {/* On-demand Scan Trigger */}
         <button
           onClick={checkHealth}
           disabled={loading}

@@ -15,7 +15,8 @@ export default function EnvironmentCard() {
   useEffect(() => {
     async function fetchSensorData() {
       try {
-        const res = await fetch(`${API_BASE_URL}/environment`);
+        // FIXED: Added the missing /api route prefix to target the Flask route handler perfectly
+        const res = await fetch(`${API_BASE_URL}/api/environment`);
 
         if (!res.ok) {
           throw new Error(`HTTP error! status: ${res.status}`);
