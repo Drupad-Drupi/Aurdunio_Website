@@ -7,14 +7,13 @@ export default function RegisterPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [role, setRole] = useState("");
-  const [fingerId, setFingerId] = useState(""); // 1. Added Finger ID state
+  const [fingerId, setFingerId] = useState(""); 
   const [loading, setLoading] = useState(false);
   const [scanStatus, setScanStatus] = useState<string | null>(null);
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     
-    // 4. Enhanced Validation Check
     if (!name || !email || !role || !fingerId) {
       alert("Please fill all fields.");
       return;
@@ -25,8 +24,8 @@ export default function RegisterPage() {
 
     try {
       // Step 1: Trigger physical biometric enrollment on the ESP32
-      // 5. Parsed fingerId string into integer for the hardware payload
-      const scanRes = await fetch(`${API_BASE_URL}/fingerprint/register-scan`, {
+      // FIXED: Added missing /api prefix to match Flask router
+      const scanRes = await fetch(`${API_BASE_URL}/api/fingerprint/register-scan`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ 
@@ -43,9 +42,7 @@ export default function RegisterPage() {
 
       const scanData = JSON.parse(scanText);
 
-      // Check if intermediate streaming updates are encountered
       if (scanData.status) {
-        // Map firmware status signals directly into cleaner human interface terms
         const statusMap: Record<string, string> = {
           PLACE_FINGER: "👉 Place your finger on the scanner",
           REMOVE_FINGER: "🤚 Lift your finger off the scanner",
@@ -55,7 +52,6 @@ export default function RegisterPage() {
         setScanStatus(statusMap[scanData.status] || scanData.status);
       }
 
-      // If the final response reports failure, stop the pipeline
       if (scanData.success === false) {
         throw new Error("Biometric capture failed. Please try again.");
       }
@@ -63,8 +59,8 @@ export default function RegisterPage() {
       // Step 2: Push transaction profile mapping straight to Supabase
       setScanStatus("Writing credentials to cloud...");
       
-      // 5. Parsed fingerId string into integer for the database payload
-      const dbRes = await fetch(`${API_BASE_URL}/fingerprint/register`, {
+      // FIXED: Added missing /api prefix to match Flask router
+      const dbRes = await fetch(`${API_BASE_URL}/api/fingerprint/register`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ 
@@ -79,8 +75,6 @@ export default function RegisterPage() {
 
       if (dbData.success) {
         setScanStatus("Registration Completed 🎉");
-        
-        // 6. Updated template success message
         alert(`Profile successfully linked to Fingerprint ID #${fingerId}!`);
         
         // Reset inputs
@@ -146,7 +140,6 @@ export default function RegisterPage() {
             />
           </div>
 
-          {/* 2. Added Fingerprint ID manual input field layout */}
           <div>
             <label className="block text-xs font-semibold text-zinc-400 uppercase tracking-wider mb-2">
               Fingerprint ID
