@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from "react";
 import GlassCard from "./GlassCard";
+import { API_BASE_URL } from "@/lib/config";
 
 export default function FaceStatusCard() {
   const [isRecognized, setIsRecognized] = useState(false);
@@ -11,9 +12,9 @@ export default function FaceStatusCard() {
   useEffect(() => {
     async function fetchData() {
       try {
-        const res = await fetch(
-          "http://192.168.1.108:5000/api/camera"
-        );
+           const res = await fetch(
+            `${API_BASE_URL}/api/camera`
+          );
 
         if (!res.ok) {
           throw new Error(`HTTP ${res.status}`);
