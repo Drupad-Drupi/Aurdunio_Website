@@ -17,7 +17,7 @@ export default function FingerprintRegister() {
       }
 
       const res = await fetch(
-        `${API_BASE_URL}/fingerprint/register-scan`,
+        `${API_BASE_URL}/api/fingerprint/register-scan`,
         {
           method: "POST",
           headers: {
@@ -48,7 +48,7 @@ export default function FingerprintRegister() {
   const saveUser = async () => {
     try {
       await fetch(
-        `${API_BASE_URL}/fingerprint/register`,
+        `${API_BASE_URL}/api/fingerprint/register`,
         {
           method: "POST",
           headers: {

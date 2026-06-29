@@ -26,7 +26,7 @@ export default function RegisterPage() {
     try {
       // Step 1: Trigger physical biometric enrollment on the ESP32
       // 5. Parsed fingerId string into integer for the hardware payload
-      const scanRes = await fetch(`${API_BASE_URL}/fingerprint/register-scan`, {
+      const scanRes = await fetch(`${API_BASE_URL}/api/fingerprint/register-scan`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ 
@@ -64,7 +64,7 @@ export default function RegisterPage() {
       setScanStatus("Writing credentials to cloud...");
       
       // 5. Parsed fingerId string into integer for the database payload
-      const dbRes = await fetch(`${API_BASE_URL}/fingerprint/register`, {
+      const dbRes = await fetch(`${API_BASE_URL}/api/fingerprint/register`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ 
