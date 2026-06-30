@@ -6,13 +6,13 @@ import ClockCard from "../components/ClockCard";
 import WeatherCard from "../components/WeatherCard";
 import HealthCard from "../components/HealthCard";
 import EnvironmentCard from "../components/EnvironmentCard";
-import StudentCard from "../components/StudentCard";
 import NewsCard from "../components/NewsCard";
 import FaceStatusCard from "../components/FaceStatusCard";
 import RelayCard from "../components/RelayCard";
 import VoiceWave from "../components/VoiceWave";
 import AIOrb from "../components/AIOrb";
-import GlassCard from "../components/GlassCard"; // Imported to match your custom styling card element
+import GlassCard from "../components/GlassCard";
+import AttendanceCard from "../components/AttendanceCard";
 
 export default function Home() {
   const router = useRouter();
@@ -54,7 +54,10 @@ export default function Home() {
           <WeatherCard />
           <HealthCard />
           <EnvironmentCard />
-          <StudentCard />
+          
+          {/* ── RFID ATTENDANCE SYSTEM NODE ── */}
+          <AttendanceCard />
+
           <NewsCard />
           <FaceStatusCard />
           <RelayCard />
