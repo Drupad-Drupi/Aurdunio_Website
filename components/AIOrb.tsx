@@ -62,15 +62,15 @@ export default function AIOrb() {
     recognitionRef.current = recognition;
   }, []);
 
-  // Speak function with built-in text cleaning (Fix 3)
+  // Speak function with native Markdown and emoji stripping
   const speak = (text: string) => {
     speechSynthesis.cancel();
 
-    // Clean text for speech processing
+    // Cleans formatting out of TTS so it sounds fluid, leaving the UI unaffected
     const speechText = text
-      .replace(/[*#`>-]/g, "") // Remove Markdown formatting symbols
-      .replace(/[^\p{L}\p{N}\s.,!?]/gu, "") // Strip emojis and unpronounceable special symbols
-      .replace(/\s+/g, " ") // Collapse extra spaces
+      .replace(/[*#`>-]/g, "") 
+      .replace(/[^\p{L}\p{N}\s.,!?]/gu, "") 
+      .replace(/\s+/g, " ") 
       .trim();
 
     const utterance = new SpeechSynthesisUtterance(speechText);
@@ -109,10 +109,10 @@ export default function AIOrb() {
 
       const aiReply = data.reply || "Sorry, I couldn't respond.";
 
-      // Keeps the original formatting on screen
+      // Display the original formatted text to the screen
       setReply(aiReply);
 
-      // Pass the text to speak() where it gets cleaned natively
+      // Speak the filtered text string
       speak(aiReply);
     } catch (err) {
       console.error(err);
@@ -120,21 +120,34 @@ export default function AIOrb() {
     }
   };
 
-  // Toggle microphone
+  // Toggle microphone with synchronous activation protection
   const toggleMic = async () => {
     if (!recognitionRef.current) return;
 
-    try {
-      await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (listening) {
+      recognitionRef.current.stop();
+      return;
+    }
 
-      if (listening) {
-        recognitionRef.current.stop();
-      } else {
-        setTranscript("");
-        recognitionRef.current.start();
-      }
+    setTranscript("");
+
+    try {
+      // 1. Fire immediately from the click event macro-task stream to prevent browser blocks
+      recognitionRef.current.start();
+
+      // 2. Validate user media fallback stream asynchronously
+      await navigator.mediaDevices.getUserMedia({ audio: true });
+      
     } catch (err) {
       console.error(err);
+      
+      try {
+        recognitionRef.current.stop();
+      } catch (e) {
+        // Safe catch if instance hasn't completely spun up yet
+      }
+
+      setListening(false);
       setReply("Microphone permission denied.");
     }
   };
