@@ -1,123 +1,191 @@
 "use client";
 
 import { useState } from "react";
+import { motion } from "framer-motion";
 import SpeechRecognition, {
   useSpeechRecognition,
 } from "react-speech-recognition";
-import { motion } from "framer-motion";
 import { API_BASE_URL } from "@/lib/config";
 
 export default function AIOrb() {
-  const [reply, setReply] = useState("Tap to talk");
+  const [reply, setReply] = useState(
+    "Tap the orb and speak."
+  );
 
   const {
     transcript,
     listening,
     resetTranscript,
+    browserSupportsSpeechRecognition,
   } = useSpeechRecognition();
+
+  if (!browserSupportsSpeechRecognition) {
+    return (
+      <p className="text-red-400">
+        Browser does not support speech recognition.
+      </p>
+    );
+  }
 
   const speak = (text: string) => {
     speechSynthesis.cancel();
 
-    const utterance = new SpeechSynthesisUtterance(text);
-    const voices = speechSynthesis.getVoices();
+    const utterance =
+      new SpeechSynthesisUtterance(text);
+
+    const voices =
+      speechSynthesis.getVoices();
 
     const female =
-      voices.find((v) => v.name.includes("Google UK English Female")) ||
-      voices.find((v) => v.name.toLowerCase().includes("female")) ||
+      voices.find(v =>
+        v.name.includes(
+          "Google UK English Female"
+        )
+      ) ||
+      voices.find(v =>
+        v.name.toLowerCase().includes(
+          "female"
+        )
+      ) ||
       voices[0];
 
-    utterance.voice = female;
+    if (female) {
+      utterance.voice = female;
+    }
+
     utterance.rate = 1;
     utterance.pitch = 1.05;
 
     speechSynthesis.speak(utterance);
   };
 
-  const askAI = async (message: string) => {
+  const askAI = async (
+    message: string
+  ) => {
     try {
       setReply("Thinking...");
 
-      const res = await fetch(`${API_BASE_URL}/chat`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          message,
-        }),
-      });
+      const res = await fetch(
+        `${API_BASE_URL}/chat`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type":
+              "application/json",
+          },
+          body: JSON.stringify({
+            message,
+          }),
+        }
+      );
 
       const data = await res.json();
+
+      console.log(data);
 
       setReply(data.reply);
       speak(data.reply);
     } catch (err) {
       console.error(err);
-      setReply("Sorry, I am offline.");
+      setReply(
+        "Unable to contact Reflect AI."
+      );
     }
   };
 
-  const startListening = () => {
-    resetTranscript();
+  const toggleMic = () => {
+    if (!listening) {
+      resetTranscript();
 
-    SpeechRecognition.startListening({
-      continuous: false,
-      language: "en-US",
-    });
-  };
+      SpeechRecognition.startListening({
+        continuous: false,
+        language: "en-US",
+      });
+    } else {
+      SpeechRecognition.stopListening();
 
-  const stopListening = async () => {
-    SpeechRecognition.stopListening();
+      setTimeout(() => {
+        const text =
+          transcript.trim();
 
-    setTimeout(() => {
-      if (transcript.trim()) {
-        askAI(transcript);
-      }
-    }, 1000);
+        console.log(
+          "Transcript:",
+          text
+        );
+
+        if (text) {
+          askAI(text);
+        }
+      }, 500);
+    }
   };
 
   return (
-    <div className="flex flex-col items-center gap-6">
+    <div className="flex flex-col items-center">
+
       <motion.div
-        onClick={() => {
-          if (listening) {
-            stopListening();
-          } else {
-            startListening();
-          }
-        }}
+        onClick={toggleMic}
         className="
-          w-44
-          h-44
+          relative
+          w-40
+          h-40
           rounded-full
-          cursor-pointer
-          flex
-          items-center
-          justify-center
-          bg-cyan-500/10
+          bg-cyan-500/20
           border
-          border-cyan-400/40
-          shadow-[0_0_80px_rgba(0,255,255,0.4)]
+          border-cyan-400/50
+          backdrop-blur-xl
+          cursor-pointer
         "
         animate={{
-          scale: listening ? [1, 1.15, 1] : 1,
+          scale: listening
+            ? [1, 1.12, 1]
+            : [1, 1.05, 1],
         }}
         transition={{
-          duration: 1,
-          repeat: listening ? Infinity : 0,
+          duration: 1.2,
+          repeat: Infinity,
         }}
       >
-        <div className="text-6xl">{listening ? "🎤" : "🤖"}</div>
+        <motion.div
+          className="
+            absolute
+            inset-6
+            rounded-full
+            bg-cyan-400/30
+          "
+          animate={{
+            rotate: 360,
+          }}
+          transition={{
+            duration: 8,
+            repeat: Infinity,
+            ease: "linear",
+          }}
+        />
+
+        <motion.div
+          className="
+            absolute
+            inset-14
+            rounded-full
+            bg-cyan-300
+          "
+        />
       </motion.div>
 
-      <div className="text-center max-w-md">
-        <p className="text-zinc-300">{reply}</p>
+      <p className="mt-6 text-cyan-300 uppercase">
+        Reflect AI
+      </p>
 
-        {transcript && (
-          <p className="text-zinc-500 text-sm mt-2">You: {transcript}</p>
-        )}
-      </div>
+      <p className="text-slate-400 text-sm mt-2 text-center">
+        {reply}
+      </p>
+
+      {transcript && (
+        <p className="text-zinc-500 text-sm mt-2">
+          You: {transcript}
+        </p>
+      )}
     </div>
   );
 }
