@@ -13,29 +13,22 @@ declare global {
 
 export default function AIOrb() {
   const [listening, setListening] = useState(false);
-  const [reply, setReply] = useState(
-    "Tap the orb and speak."
-  );
-  const [transcript, setTranscript] =
-    useState("");
+  const [reply, setReply] = useState("Tap the orb and speak.");
+  const [transcript, setTranscript] = useState("");
 
   const recognitionRef = useRef<any>(null);
 
   // Initialize speech recognition
   useEffect(() => {
     const SpeechRecognition =
-      window.SpeechRecognition ||
-      window.webkitSpeechRecognition;
+      window.SpeechRecognition || window.webkitSpeechRecognition;
 
     if (!SpeechRecognition) {
-      setReply(
-        "Speech recognition is not supported in this browser."
-      );
+      setReply("Speech recognition is not supported in this browser.");
       return;
     }
 
-    const recognition =
-      new SpeechRecognition();
+    const recognition = new SpeechRecognition();
 
     recognition.continuous = false;
     recognition.interimResults = false;
@@ -52,58 +45,40 @@ export default function AIOrb() {
       setListening(false);
     };
 
-    recognition.onresult = (
-      event: any
-    ) => {
-      const text =
-        event.results[0][0].transcript;
+    recognition.onresult = (event: any) => {
+      const text = event.results[0][0].transcript;
 
       console.log("Transcript:", text);
-
       setTranscript(text);
-
       askAI(text);
     };
 
-    recognition.onerror = (
-      event: any
-    ) => {
-      console.log(
-        "Speech Error:",
-        event.error
-      );
-
+    recognition.onerror = (event: any) => {
+      console.log("Speech Error:", event.error);
       setListening(false);
-      setReply(
-        `Mic Error: ${event.error}`
-      );
+      setReply(`Mic Error: ${event.error}`);
     };
 
-    recognitionRef.current =
-      recognition;
+    recognitionRef.current = recognition;
   }, []);
 
-  // Speak function
+  // Speak function with built-in text cleaning (Fix 3)
   const speak = (text: string) => {
     speechSynthesis.cancel();
 
-    const utterance =
-      new SpeechSynthesisUtterance(text);
+    // Clean text for speech processing
+    const speechText = text
+      .replace(/[*#`>-]/g, "") // Remove Markdown formatting symbols
+      .replace(/[^\p{L}\p{N}\s.,!?]/gu, "") // Strip emojis and unpronounceable special symbols
+      .replace(/\s+/g, " ") // Collapse extra spaces
+      .trim();
 
-    const voices =
-      speechSynthesis.getVoices();
+    const utterance = new SpeechSynthesisUtterance(speechText);
+    const voices = speechSynthesis.getVoices();
 
     const female =
-      voices.find((v) =>
-        v.name.includes(
-          "Google UK English Female"
-        )
-      ) ||
-      voices.find((v) =>
-        v.name.toLowerCase().includes(
-          "female"
-        )
-      ) ||
+      voices.find((v) => v.name.includes("Google UK English Female")) ||
+      voices.find((v) => v.name.toLowerCase().includes("female")) ||
       voices[0];
 
     if (female) {
@@ -117,78 +92,55 @@ export default function AIOrb() {
   };
 
   // Ask Flask/Ollama
-  const askAI = async (
-    message: string
-  ) => {
+  const askAI = async (message: string) => {
     try {
       setReply("Thinking...");
 
-      const res = await fetch(
-        `${API_BASE_URL}/chat`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type":
-              "application/json",
-          },
-          body: JSON.stringify({
-            message,
-          }),
-        }
-      );
+      const res = await fetch(`${API_BASE_URL}/chat`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ message }),
+      });
 
-      const data =
-        await res.json();
-
+      const data = await res.json();
       console.log(data);
 
-      const aiReply =
-        data.reply ||
-        "Sorry, I couldn't respond.";
+      const aiReply = data.reply || "Sorry, I couldn't respond.";
 
+      // Keeps the original formatting on screen
       setReply(aiReply);
 
+      // Pass the text to speak() where it gets cleaned natively
       speak(aiReply);
     } catch (err) {
       console.error(err);
-
-      setReply(
-        "Unable to contact Reflect AI."
-      );
+      setReply("Unable to contact Reflect AI.");
     }
   };
 
   // Toggle microphone
   const toggleMic = async () => {
-    if (!recognitionRef.current)
-      return;
+    if (!recognitionRef.current) return;
 
     try {
-      await navigator.mediaDevices.getUserMedia(
-        {
-          audio: true,
-        }
-      );
+      await navigator.mediaDevices.getUserMedia({ audio: true });
 
       if (listening) {
         recognitionRef.current.stop();
       } else {
         setTranscript("");
-
         recognitionRef.current.start();
       }
     } catch (err) {
       console.error(err);
-
-      setReply(
-        "Microphone permission denied."
-      );
+      setReply("Microphone permission denied.");
     }
   };
 
   return (
     <div className="flex flex-col items-center">
-
       <motion.div
         onClick={toggleMic}
         className="
@@ -203,18 +155,14 @@ export default function AIOrb() {
           cursor-pointer
         "
         animate={{
-          scale: listening
-            ? [1, 1.15, 1]
-            : [1, 1.05, 1],
+          scale: listening ? [1, 1.15, 1] : [1, 1.05, 1],
           boxShadow: listening
             ? [
                 "0 0 30px rgba(34,211,238,0.4)",
                 "0 0 90px rgba(34,211,238,1)",
                 "0 0 30px rgba(34,211,238,0.4)",
               ]
-            : [
-                "0 0 30px rgba(34,211,238,0.4)",
-              ],
+            : ["0 0 30px rgba(34,211,238,0.4)"],
         }}
         transition={{
           duration: 1,
@@ -229,9 +177,7 @@ export default function AIOrb() {
             bg-cyan-400/30
             border border-cyan-300
           "
-          animate={{
-            rotate: 360,
-          }}
+          animate={{ rotate: 360 }}
           transition={{
             duration: 8,
             repeat: Infinity,
@@ -247,9 +193,7 @@ export default function AIOrb() {
             bg-cyan-300
           "
           animate={{
-            scale: listening
-              ? [1, 1.3, 1]
-              : [1, 1.1, 1],
+            scale: listening ? [1, 1.3, 1] : [1, 1.1, 1],
           }}
           transition={{
             duration: 1,
@@ -262,7 +206,7 @@ export default function AIOrb() {
         Reflect AI
       </p>
 
-      <p className="text-slate-400 text-sm mt-2 text-center">
+      <p className="text-slate-400 text-sm mt-2 text-center whitespace-pre-line">
         {reply}
       </p>
 
