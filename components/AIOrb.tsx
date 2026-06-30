@@ -5,11 +5,10 @@ import SpeechRecognition, {
   useSpeechRecognition,
 } from "react-speech-recognition";
 import { motion } from "framer-motion";
+import { API_BASE_URL } from "@/lib/config";
 
 export default function AIOrb() {
-  const [reply, setReply] = useState(
-    "Tap to talk"
-  );
+  const [reply, setReply] = useState("Tap to talk");
 
   const {
     transcript,
@@ -20,23 +19,12 @@ export default function AIOrb() {
   const speak = (text: string) => {
     speechSynthesis.cancel();
 
-    const utterance =
-      new SpeechSynthesisUtterance(text);
-
-    const voices =
-      speechSynthesis.getVoices();
+    const utterance = new SpeechSynthesisUtterance(text);
+    const voices = speechSynthesis.getVoices();
 
     const female =
-      voices.find((v) =>
-        v.name.includes(
-          "Google UK English Female"
-        )
-      ) ||
-      voices.find((v) =>
-        v.name.toLowerCase().includes(
-          "female"
-        )
-      ) ||
+      voices.find((v) => v.name.includes("Google UK English Female")) ||
+      voices.find((v) => v.name.toLowerCase().includes("female")) ||
       voices[0];
 
     utterance.voice = female;
@@ -46,25 +34,19 @@ export default function AIOrb() {
     speechSynthesis.speak(utterance);
   };
 
-  const askAI = async (
-    message: string
-  ) => {
+  const askAI = async (message: string) => {
     try {
       setReply("Thinking...");
 
-      const res = await fetch(
-        "https://YOUR-CLOUDFLARE-URL/chat",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type":
-              "application/json",
-          },
-          body: JSON.stringify({
-            message,
-          }),
-        }
-      );
+      const res = await fetch(`${API_BASE_URL}/chat`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          message,
+        }),
+      });
 
       const data = await res.json();
 
@@ -72,9 +54,7 @@ export default function AIOrb() {
       speak(data.reply);
     } catch (err) {
       console.error(err);
-      setReply(
-        "Sorry, I am offline."
-      );
+      setReply("Sorry, I am offline.");
     }
   };
 
@@ -99,7 +79,6 @@ export default function AIOrb() {
 
   return (
     <div className="flex flex-col items-center gap-6">
-
       <motion.div
         onClick={() => {
           if (listening) {
@@ -122,33 +101,21 @@ export default function AIOrb() {
           shadow-[0_0_80px_rgba(0,255,255,0.4)]
         "
         animate={{
-          scale: listening
-            ? [1, 1.15, 1]
-            : 1,
+          scale: listening ? [1, 1.15, 1] : 1,
         }}
         transition={{
           duration: 1,
-          repeat: listening
-            ? Infinity
-            : 0,
+          repeat: listening ? Infinity : 0,
         }}
       >
-        <div className="text-6xl">
-          {listening
-            ? "🎤"
-            : "🤖"}
-        </div>
+        <div className="text-6xl">{listening ? "🎤" : "🤖"}</div>
       </motion.div>
 
       <div className="text-center max-w-md">
-        <p className="text-zinc-300">
-          {reply}
-        </p>
+        <p className="text-zinc-300">{reply}</p>
 
         {transcript && (
-          <p className="text-zinc-500 text-sm mt-2">
-            You: {transcript}
-          </p>
+          <p className="text-zinc-500 text-sm mt-2">You: {transcript}</p>
         )}
       </div>
     </div>
