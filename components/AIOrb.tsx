@@ -56,7 +56,12 @@ export default function AIOrb() {
     recognition.onerror = (event: any) => {
       console.log("Speech Error:", event.error);
       setListening(false);
-      setReply(`Mic Error: ${event.error}`);
+      
+      if (event.error === "not-allowed") {
+        setReply("Microphone permission denied.");
+      } else {
+        setReply(`Mic Error: ${event.error}`);
+      }
     };
 
     recognitionRef.current = recognition;
@@ -66,7 +71,7 @@ export default function AIOrb() {
   const speak = (text: string) => {
     speechSynthesis.cancel();
 
-    // Cleans formatting out of TTS so it sounds fluid, leaving the UI unaffected
+    // Cleans formatting out of TTS so it sounds fluid
     const speechText = text
       .replace(/[*#`>-]/g, "") 
       .replace(/[^\p{L}\p{N}\s.,!?]/gu, "") 
@@ -120,9 +125,14 @@ export default function AIOrb() {
     }
   };
 
-  // Toggle microphone with synchronous activation protection
-  const toggleMic = async () => {
+  // Toggle microphone — Streamlined exclusively for mobile-and-desktop safety
+  const toggleMic = () => {
     if (!recognitionRef.current) return;
+
+    // Mobile Fix 1: Instantly primes/unlocks the Speech Audio context on mobile tap
+    speechSynthesis.cancel();
+    const silentPreroll = new SpeechSynthesisUtterance("");
+    speechSynthesis.speak(silentPreroll);
 
     if (listening) {
       recognitionRef.current.stop();
@@ -132,23 +142,13 @@ export default function AIOrb() {
     setTranscript("");
 
     try {
-      // 1. Fire immediately from the click event macro-task stream to prevent browser blocks
+      // Mobile Fix 2: Fire completely synchronously. 
+      // Do NOT invoke navigator.mediaDevices.getUserMedia here, as it conflicts 
+      // with mobile WebKit Speech engines and creates hardware blocks.
       recognitionRef.current.start();
-
-      // 2. Validate user media fallback stream asynchronously
-      await navigator.mediaDevices.getUserMedia({ audio: true });
-      
     } catch (err) {
-      console.error(err);
-      
-      try {
-        recognitionRef.current.stop();
-      } catch (e) {
-        // Safe catch if instance hasn't completely spun up yet
-      }
-
+      console.error("Failed to start recognition:", err);
       setListening(false);
-      setReply("Microphone permission denied.");
     }
   };
 
