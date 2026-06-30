@@ -1,83 +1,156 @@
 "use client";
 
+import { useState } from "react";
+import SpeechRecognition, {
+  useSpeechRecognition,
+} from "react-speech-recognition";
 import { motion } from "framer-motion";
 
 export default function AIOrb() {
+  const [reply, setReply] = useState(
+    "Tap to talk"
+  );
+
+  const {
+    transcript,
+    listening,
+    resetTranscript,
+  } = useSpeechRecognition();
+
+  const speak = (text: string) => {
+    speechSynthesis.cancel();
+
+    const utterance =
+      new SpeechSynthesisUtterance(text);
+
+    const voices =
+      speechSynthesis.getVoices();
+
+    const female =
+      voices.find((v) =>
+        v.name.includes(
+          "Google UK English Female"
+        )
+      ) ||
+      voices.find((v) =>
+        v.name.toLowerCase().includes(
+          "female"
+        )
+      ) ||
+      voices[0];
+
+    utterance.voice = female;
+    utterance.rate = 1;
+    utterance.pitch = 1.05;
+
+    speechSynthesis.speak(utterance);
+  };
+
+  const askAI = async (
+    message: string
+  ) => {
+    try {
+      setReply("Thinking...");
+
+      const res = await fetch(
+        "https://YOUR-CLOUDFLARE-URL/chat",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type":
+              "application/json",
+          },
+          body: JSON.stringify({
+            message,
+          }),
+        }
+      );
+
+      const data = await res.json();
+
+      setReply(data.reply);
+      speak(data.reply);
+    } catch (err) {
+      console.error(err);
+      setReply(
+        "Sorry, I am offline."
+      );
+    }
+  };
+
+  const startListening = () => {
+    resetTranscript();
+
+    SpeechRecognition.startListening({
+      continuous: false,
+      language: "en-US",
+    });
+  };
+
+  const stopListening = async () => {
+    SpeechRecognition.stopListening();
+
+    setTimeout(() => {
+      if (transcript.trim()) {
+        askAI(transcript);
+      }
+    }, 1000);
+  };
+
   return (
-    <div className="flex flex-col items-center justify-center">
+    <div className="flex flex-col items-center gap-6">
 
       <motion.div
+        onClick={() => {
+          if (listening) {
+            stopListening();
+          } else {
+            startListening();
+          }
+        }}
         className="
-          relative
-          w-40
-          h-40
+          w-44
+          h-44
           rounded-full
-          bg-cyan-500/20
-          border border-cyan-400/50
-          backdrop-blur-xl
-          shadow-[0_0_50px_rgba(34,211,238,0.5)]
+          cursor-pointer
+          flex
+          items-center
+          justify-center
+          bg-cyan-500/10
+          border
+          border-cyan-400/40
+          shadow-[0_0_80px_rgba(0,255,255,0.4)]
         "
         animate={{
-          scale: [1, 1.08, 1],
-          boxShadow: [
-            "0 0 30px rgba(34,211,238,0.4)",
-            "0 0 70px rgba(34,211,238,0.8)",
-            "0 0 30px rgba(34,211,238,0.4)",
-          ],
+          scale: listening
+            ? [1, 1.15, 1]
+            : 1,
         }}
         transition={{
-          duration: 2,
-          repeat: Infinity,
-          ease: "easeInOut",
+          duration: 1,
+          repeat: listening
+            ? Infinity
+            : 0,
         }}
       >
-
-        {/* Inner Core */}
-        <motion.div
-          className="
-            absolute
-            inset-6
-            rounded-full
-            bg-cyan-400/30
-            border border-cyan-300
-          "
-          animate={{
-            rotate: 360,
-          }}
-          transition={{
-            duration: 8,
-            repeat: Infinity,
-            ease: "linear",
-          }}
-        />
-
-        {/* Center */}
-        <motion.div
-          className="
-            absolute
-            inset-14
-            rounded-full
-            bg-cyan-300
-          "
-          animate={{
-            scale: [1, 1.2, 1],
-          }}
-          transition={{
-            duration: 1.5,
-            repeat: Infinity,
-          }}
-        />
-
+        <div className="text-6xl">
+          {listening
+            ? "🎤"
+            : "🤖"}
+        </div>
       </motion.div>
 
-      <p className="mt-6 text-cyan-300 tracking-[0.3em] uppercase">
-        Reflect AI
-      </p>
+      <div className="text-center max-w-md">
+        <p className="text-zinc-300">
+          {reply}
+        </p>
 
-      <p className="text-slate-400 text-sm mt-2">
-        Idle • Ready to Assist
-      </p>
-
+        {transcript && (
+          <p className="text-zinc-500 text-sm mt-2">
+            You: {transcript}
+          </p>
+        )}
+      </div>
     </div>
   );
 }

@@ -1,24 +1,86 @@
 "use client";
 
-import { motion } from "framer-motion";
+import { useEffect, useRef, useState } from "react";
 
-const bars = [1, 2, 3, 4, 5, 6, 7];
+export default function VoiceWave({ listening }: { listening: boolean }) {
+  const [bars, setBars] = useState<number[]>(Array(20).fill(5));
 
-export default function VoiceWave() {
+  const animationRef = useRef<number | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+
+  useEffect(() => {
+    // If not listening, reset the bars to baseline and don't start the mic
+    if (!listening) {
+      setBars(Array(20).fill(5));
+      return;
+    }
+
+    let audioContext: AudioContext;
+    let analyser: AnalyserNode;
+    let source: MediaStreamAudioSourceNode;
+
+    const start = async () => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: true,
+        });
+
+        streamRef.current = stream;
+
+        audioContext = new AudioContext();
+        analyser = audioContext.createAnalyser();
+        analyser.fftSize = 64;
+
+        source = audioContext.createMediaStreamSource(stream);
+        source.connect(analyser);
+
+        const data = new Uint8Array(analyser.frequencyBinCount);
+
+        const animate = () => {
+          analyser.getByteFrequencyData(data);
+
+          const newBars = Array.from(data.slice(0, 20)).map((v) =>
+            Math.max(5, v / 3)
+          );
+
+          setBars(newBars);
+
+          animationRef.current = requestAnimationFrame(animate);
+        };
+
+        animate();
+      } catch (err) {
+        console.error("Mic error:", err);
+      }
+    };
+
+    start();
+
+    // Clean up when listening turns false OR the component unmounts
+    return () => {
+      if (animationRef.current) {
+        cancelAnimationFrame(animationRef.current);
+      }
+
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((track) => track.stop());
+        streamRef.current = null;
+      }
+
+      if (audioContext) {
+        audioContext.close();
+      }
+    };
+  }, [listening]);
+
   return (
-    <div className="flex items-end justify-center gap-2 h-20">
-      {bars.map((bar) => (
-        <motion.div
-          key={bar}
-          className="w-2 rounded-full bg-cyan-400"
-          animate={{
-            height: [20, 60, 30, 80, 25, 50, 20],
-          }}
-          transition={{
-            duration: 1.2,
-            repeat: Infinity,
-            delay: bar * 0.1,
-            ease: "easeInOut",
+    <div className="flex items-end justify-center gap-1 h-24 mt-6">
+      {bars.map((h, i) => (
+        <div
+          key={i}
+          className="w-2 bg-cyan-400 rounded-full transition-all duration-75 ease-out"
+          style={{
+            height: `${h}px`,
           }}
         />
       ))}

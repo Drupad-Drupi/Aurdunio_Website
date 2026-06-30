@@ -32,7 +32,7 @@ export default function AttendanceCard() {
         setStudent(data.student);
         setStatus("✅ Attendance successfully recorded!");
       } else {
-        setStatus(`❌ ${data.message}`);
+        setStatus(`❌ ${data.message || "An unexpected error occurred."}`);
       }
     } catch (err) {
       setStatus("❌ Connection to server failed.");
@@ -72,7 +72,7 @@ export default function AttendanceCard() {
         }, 2500);
 
       } else {
-        alert(`Error: ${data.message}`);
+        alert(`Error: ${data.message || "Hardware execution failed."}`);
         setRegStep("form"); // Bounce back to form if scanner timed out
       }
     } catch (err) {

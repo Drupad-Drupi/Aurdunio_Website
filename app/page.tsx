@@ -9,7 +9,6 @@ import EnvironmentCard from "../components/EnvironmentCard";
 import NewsCard from "../components/NewsCard";
 import FaceStatusCard from "../components/FaceStatusCard";
 import RelayCard from "../components/RelayCard";
-import VoiceWave from "../components/VoiceWave";
 import AIOrb from "../components/AIOrb";
 import GlassCard from "../components/GlassCard";
 import AttendanceCard from "../components/AttendanceCard";
@@ -43,10 +42,6 @@ export default function Home() {
           <AIOrb />
         </div>
 
-        {/* Live Audio Feedback Layer */}
-        <div className="mb-8 max-w-xl mx-auto w-full drop-shadow-[0_4px_12px_rgba(0,0,0,0.95)]">
-          <VoiceWave />
-        </div>
 
         {/* Dashboard Grid Structure */}
         <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3 mt-4">
