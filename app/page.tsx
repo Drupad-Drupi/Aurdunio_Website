@@ -21,6 +21,9 @@ export default function Home() {
   // ── SCREEN SLEEP ENGINE STATE & TRACKERS ──
   const [sleeping, setSleeping] = useState(false);
   const lastActivity = useRef<number>(Date.now());
+  
+  // Software Edge-Detection: Tracks previous polling state
+  const previousMotion = useRef<boolean>(false);
 
   useEffect(() => {
     // Helper function to reset the 30-second timer anchor and wake the screen
@@ -38,15 +41,19 @@ export default function Home() {
     window.addEventListener("keydown", handleUserInteraction);
     window.addEventListener("mousemove", handleUserInteraction);
 
-    // 2. Poll the PIR Sensor node from backend every second
+    // 2. Poll the PIR Sensor node from backend every second (Edge-Triggered)
     const motionPollInterval = setInterval(async () => {
       try {
         const res = await fetch(`${API_BASE_URL}/api/motion`);
         const data = await res.json();
 
-        // If backend PIR detects motion, reset the activity timer anchor
-        if (data.success && data.motion) {
-          resetTimer();
+        if (data.success) {
+          // Fix 1: Only reset the timer when motion transitions from LOW -> HIGH
+          if (data.motion && !previousMotion.current) {
+            resetTimer();
+          }
+          // Cache the current reading for the next comparison frame
+          previousMotion.current = data.motion;
         }
       } catch (err) {
         console.error("PIR Sensor backend poll error:", err);
