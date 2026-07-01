@@ -1,6 +1,8 @@
 'use client';
 
 import { useRouter } from "next/navigation";
+import { useState, useEffect, useRef } from "react";
+import { API_BASE_URL } from "@/lib/config";
 import SmartMirror from '@/components/SmartMirror';
 import ClockCard from "../components/ClockCard";
 import WeatherCard from "../components/WeatherCard";
@@ -15,10 +17,75 @@ import AttendanceCard from "../components/AttendanceCard";
 
 export default function Home() {
   const router = useRouter();
+  
+  // ── SCREEN SLEEP ENGINE STATE & TRACKERS ──
+  const [sleeping, setSleeping] = useState(false);
+  const lastActivity = useRef<number>(Date.now());
+
+  useEffect(() => {
+    // Helper function to reset the 30-second timer anchor and wake the screen
+    const resetTimer = () => {
+      lastActivity.current = Date.now();
+      setSleeping(false);
+    };
+
+    // 1. Listen for ANY local frontend interactions (clicks, touches, typing, moving mouse)
+    const handleUserInteraction = () => {
+      resetTimer();
+    };
+
+    window.addEventListener("pointerdown", handleUserInteraction);
+    window.addEventListener("keydown", handleUserInteraction);
+    window.addEventListener("mousemove", handleUserInteraction);
+
+    // 2. Poll the PIR Sensor node from backend every second
+    const motionPollInterval = setInterval(async () => {
+      try {
+        const res = await fetch(`${API_BASE_URL}/api/motion`);
+        const data = await res.json();
+
+        // If backend PIR detects motion, reset the activity timer anchor
+        if (data.success && data.motion) {
+          resetTimer();
+        }
+      } catch (err) {
+        console.error("PIR Sensor backend poll error:", err);
+      }
+    }, 1000);
+
+    // 3. Inactivity Watchdog: Check if 30 seconds have passed with absolutely zero activity or motion
+    const inactivityCheckInterval = setInterval(() => {
+      if (Date.now() - lastActivity.current > 30000) {
+        setSleeping(true);
+      }
+    }, 1000);
+
+    // Clean up all active listeners and intervals when component unmounts
+    return () => {
+      window.removeEventListener("pointerdown", handleUserInteraction);
+      window.removeEventListener("keydown", handleUserInteraction);
+      window.removeEventListener("mousemove", handleUserInteraction);
+      clearInterval(motionPollInterval);
+      clearInterval(inactivityCheckInterval);
+    };
+  }, []);
+
+  // Manual fallback wake gesture on double click anywhere on the interface frame
+  const handleWakeGesture = () => {
+    setSleeping(false);
+    lastActivity.current = Date.now();
+  };
 
   return (
-    <main className="min-h-screen bg-black text-white relative overflow-hidden">
-      
+    <div 
+      onDoubleClick={handleWakeGesture} 
+      className="min-h-screen bg-black select-none relative"
+    >
+      {/* ── STEALTH BLACK SCREEN OVERLAY ── */}
+      {sleeping && (
+        <div className="fixed inset-0 bg-black z-50 cursor-none transition-opacity duration-1000 pointer-events-auto" />
+      )}
+
       {/* ── BACKGROUND MIRROR ENGINE LAYER ── */}
       <div className="absolute inset-0 z-0 w-full h-full pointer-events-none">
         <SmartMirror />
@@ -41,7 +108,6 @@ export default function Home() {
         <div className="mb-6 flex justify-center items-center drop-shadow-[0_4px_20px_rgba(0,0,0,0.9)]">
           <AIOrb />
         </div>
-
 
         {/* Dashboard Grid Structure */}
         <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3 mt-4">
@@ -81,6 +147,6 @@ export default function Home() {
         </div>
 
       </div>
-    </main>
+    </div>
   );
 }
