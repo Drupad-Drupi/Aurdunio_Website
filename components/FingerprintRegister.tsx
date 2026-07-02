@@ -1,8 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { API_BASE_URL } from "@/lib/config";
-import { io } from "socket.io-client";
 
 // Define strict status mapping matrix
 type ScanStatus = "IDLE" | "PLACE_FINGER" | "REMOVE_FINGER" | "PLACE_AGAIN" | "CREATING_TEMPLATE" | "SUCCESS" | "ERROR";
@@ -72,75 +71,101 @@ export default function FingerprintRegister() {
   const [role, setRole] = useState("");
   const [fingerId, setFingerId] = useState("");
 
-  // Live Socket Scanner States
+  // Live Stream Scanner States
   const [scanStatus, setScanStatus] = useState<ScanStatus>("IDLE");
   const [systemLog, setSystemLog] = useState("Awaiting biometric pipeline sequence initiation...");
   const [isScanning, setIsScanning] = useState(false);
 
-  // Initialize and handle real-time WebSockets
-  useEffect(() => {
-    // Establishing socket pipe back to Flask backend engine
-    const socket = io(API_BASE_URL);
-
-    socket.on("connect", () => {
-      console.log("WebSocket linked to backend channel.");
-    });
-
-    socket.on("fingerprint_status", (data: any) => {
-      console.log("Real-time telemetry chunk received:", data);
-
-      if (data.status) {
-        setScanStatus(data.status as ScanStatus);
-        setSystemLog(`Hardware signal flag update: ${data.status}`);
-      }
-
-      if (data.success) {
-        setScanStatus("SUCCESS");
-        setSystemLog(`Success payload validated. Registered Finger ID slot: ${data.fingerID}`);
-      }
-
-      if (data.success === false || data.error) {
-        setScanStatus("ERROR");
-        setSystemLog(`Error payload intercept: ${data.error || "Hardware exception."}`);
-      }
-    });
-
-    // Tear down network connections upon component disposal
-    return () => {
-      socket.off("fingerprint_status");
-      socket.disconnect();
-    };
-  }, []);
-
-  // Primary post controller to fire up the registration block script
+  // Primary post controller handling chunked text stream response updates
   const startRegistrationPipeline = async () => {
     if (!fingerId || !name) {
-      alert("Subject parameters 'Name' and target 'Slot ID' are required mapping indices.");
+      alert("Please enter Name and Finger ID");
       return;
     }
 
+    setIsScanning(true);
+    setScanStatus("IDLE");
+
     try {
-      setIsScanning(true);
-      setScanStatus("PLACE_FINGER");
-      setSystemLog("Posting start matrix command token to backend service loop...");
+      const res = await fetch(
+        `${API_BASE_URL}/api/fingerprint/register-scan`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            fingerId: Number(fingerId),
+          }),
+        }
+      );
 
-      const res = await fetch(`${API_BASE_URL}/api/fingerprint/register-scan`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fingerId: parseInt(fingerId) }),
-      });
+      if (!res.body) {
+        throw new Error("Streaming not supported");
+      }
 
-      const data = await res.json();
-      
-      if (!data.success) {
-        setScanStatus("ERROR");
-        setSystemLog(`Aborted: ${data.error || "Sensor loop failure condition."}`);
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+
+      let buffer = "";
+
+      while (true) {
+        const { value, done } = await reader.read();
+
+        if (done) break;
+
+        buffer += decoder.decode(value, {
+          stream: true,
+        });
+
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
+
+        for (const line of lines) {
+          if (!line.trim()) continue;
+
+          const data = JSON.parse(line);
+          console.log(data);
+
+          if (data.status) {
+            switch (data.status) {
+              case "PLACE_FINGER":
+                setScanStatus("PLACE_FINGER");
+                setSystemLog("Place your finger");
+                break;
+              case "REMOVE_FINGER":
+                setScanStatus("REMOVE_FINGER");
+                setSystemLog("Remove your finger");
+                break;
+              case "PLACE_AGAIN":
+                setScanStatus("PLACE_AGAIN");
+                setSystemLog("Place the same finger again");
+                break;
+              case "CREATING_TEMPLATE":
+                setScanStatus("CREATING_TEMPLATE");
+                setSystemLog("Creating template...");
+                break;
+            }
+          }
+
+          if (data.success) {
+            setScanStatus("SUCCESS");
+            setSystemLog("Fingerprint Registered");
+            setFingerId(data.fingerID.toString());
+            setIsScanning(false);
+          }
+
+          if (data.error) {
+            setScanStatus("ERROR");
+            setSystemLog(data.error);
+            setIsScanning(false);
+          }
+        }
       }
     } catch (err) {
       console.error(err);
       setScanStatus("ERROR");
-      setSystemLog("Fatal transmission break inside API routing channel.");
-    } finally {
+      setSystemLog("Connection lost.");
       setIsScanning(false);
     }
   };
