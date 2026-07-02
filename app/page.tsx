@@ -57,6 +57,33 @@ export default function Home() {
   const [regStep, setRegStep] = useState<"form" | "scanning" | "success">("form");
   const [scannedUid, setScannedUid] = useState("");
 
+  // ── AUTOMATED FULLSCREEN CONTROLLER ──
+  useEffect(() => {
+    const enterFullscreen = () => {
+      const element = document.documentElement;
+      
+      if (element.requestFullscreen) {
+        element.requestFullscreen();
+      } else if ((element as any).mozRequestFullScreen) { // Firefox
+        (element as any).mozRequestFullScreen();
+      } else if ((element as any).webkitRequestFullscreen) { // Chrome, Safari and Opera
+        (element as any).webkitRequestFullscreen();
+      } else if ((element as any).msRequestFullscreen) { // IE/Edge
+        (element as any).msRequestFullscreen();
+      }
+    };
+
+    // Browsers require a user gesture to enter fullscreen mode.
+    // This triggers on the absolute first interaction seamlessly.
+    window.addEventListener("click", enterFullscreen, { once: true });
+    window.addEventListener("touchstart", enterFullscreen, { once: true });
+
+    return () => {
+      window.removeEventListener("click", enterFullscreen);
+      window.removeEventListener("touchstart", enterFullscreen);
+    };
+  }, []);
+
   // ── HARDWARE CONTROL ENGINE LOGIC (POLLING & GESTURES) ──
   useEffect(() => {
     // Prevent physical execution watchdogs if user is logged out
