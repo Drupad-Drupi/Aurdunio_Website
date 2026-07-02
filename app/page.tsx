@@ -48,6 +48,7 @@ export default function Home() {
   const [viewState, setViewState] = useState<'mirror' | 'dashboard'>('mirror');
   const touchStartY = useRef<number | null>(null);
   const dashboardContainerRef = useRef<HTMLDivElement>(null);
+  const [showScrollTopBtn, setShowScrollTopBtn] = useState(false);
 
   // ── GLOBAL REGISTRATION MODAL MANAGEMENT (RFID STUDENTS) ──
   const [attendanceStatus, setAttendanceStatus] = useState<string | null>(null);
@@ -61,7 +62,6 @@ export default function Home() {
   useEffect(() => {
     const forceFullscreen = () => {
       const docElm = document.documentElement;
-      // Check if already in fullscreen to avoid breaking active sessions
       if (!document.fullscreenElement && !(document as any).webkitFullscreenElement && !(document as any).mozFullScreenElement) {
         if (docElm.requestFullscreen) {
           docElm.requestFullscreen().catch(() => {});
@@ -75,7 +75,6 @@ export default function Home() {
       }
     };
 
-    // Bind interaction triggers across the entire application lifespan
     window.addEventListener("click", forceFullscreen);
     window.addEventListener("touchstart", forceFullscreen);
 
@@ -85,9 +84,25 @@ export default function Home() {
     };
   }, []);
 
+  // ── MONITOR DASHBOARD CONTAINER SCROLL TO REVEAL TOP BUTTON ──
+  const handleDashboardScroll = () => {
+    const container = dashboardContainerRef.current;
+    if (!container) return;
+    
+    // Show arrow button when near or at the bottom layout threshold
+    const isNearBottom = container.scrollHeight - container.scrollTop <= container.clientHeight + 100;
+    setShowScrollTopBtn(isNearBottom && container.scrollTop > 200);
+  };
+
+  const scrollToTop = () => {
+    dashboardContainerRef.current?.scrollTo({
+      top: 0,
+      behavior: 'smooth'
+    });
+  };
+
   // ── HARDWARE CONTROL ENGINE LOGIC (POLLING & GESTURES) ──
   useEffect(() => {
-    // Prevent physical execution watchdogs if user is logged out
     if (!user) return;
 
     const resetTimer = () => {
@@ -139,13 +154,8 @@ export default function Home() {
         const container = dashboardContainerRef.current;
         if (!container) return;
 
+        // Only allow navigation back to mirror if we manually swipe up at the dead top
         if (container.scrollTop === 0 && e.deltaY < -30) {
-          setViewState('mirror');
-          resetTimer();
-        }
-        
-        const isAtBottom = container.scrollHeight - container.scrollTop <= container.clientHeight + 1;
-        if (isAtBottom && e.deltaY > 30) {
           setViewState('mirror');
           resetTimer();
         }
@@ -174,13 +184,6 @@ export default function Home() {
         if (!container) return;
 
         if (container.scrollTop === 0 && diffY < -50) {
-          setViewState('mirror');
-          resetTimer();
-          touchStartY.current = null;
-        }
-
-        const isAtBottom = container.scrollHeight - container.scrollTop <= container.clientHeight + 1;
-        if (isAtBottom && diffY > 50) {
           setViewState('mirror');
           resetTimer();
           touchStartY.current = null;
@@ -220,7 +223,7 @@ export default function Home() {
       const data = await res.json();
       if (data.success) {
         setUser(data.user);
-        lastActivity.current = Date.now(); // Prime system activity
+        lastActivity.current = Date.now();
       } else {
         setAuthError(data.message || "Fingerprint array template match failed.");
         setShowPasswordFallback(true);
@@ -305,7 +308,6 @@ export default function Home() {
         setAuthMode('login');
         setShowPasswordFallback(false);
         setAuthError(null);
-        // Clear forms
         setRegName(""); setRegEmail(""); setRegPassword(""); setRegConfirmPassword(""); setRegFingerId("");
         setIsFingerScanned(false);
       } else {
@@ -316,7 +318,6 @@ export default function Home() {
     }
   };
 
-  // ── ORIGINAL STUDENT ATTENDANCE SYSTEM FLOW ──
   const handleRegisterFlow = async (e: React.FormEvent) => {
     e.preventDefault();
     setRegStep("scanning");
@@ -449,7 +450,6 @@ export default function Home() {
               </button>
             </div>
           ) : (
-            // INLINE GATEWAY REGISTRATION SYSTEM
             <form onSubmit={handleSaveRegisteredUser} className="flex flex-col gap-3">
               <input
                 type="text" placeholder="Operator Name" required value={regName}
@@ -520,28 +520,29 @@ export default function Home() {
       onDoubleClick={handleWakeGesture} 
       className="h-screen w-screen bg-black select-none relative overflow-hidden overscroll-none"
     >
-      {/* Dynamic Top-Left Core Identity Tracker Asset Overlay */}
-      <div className="absolute top-8 left-8 z-50 flex items-center gap-3 drop-shadow-[0_2px_8px_rgba(0,0,0,1)] bg-zinc-950/20 backdrop-blur-sm border border-zinc-900/50 p-3 rounded-2xl pointer-events-none">
-        <div className="w-8 h-8 rounded-full bg-zinc-900 border border-zinc-800 flex items-center justify-center font-mono text-sm font-bold text-zinc-400">
-          {user.name?.charAt(0).toUpperCase()}
+      {/* Dynamic Top Core Identity Tracker & Lock Assets centered header overlay */}
+      <div className="absolute top-8 inset-x-0 mx-auto z-50 max-w-xl flex items-center justify-between drop-shadow-[0_2px_8px_rgba(0,0,0,1)] bg-zinc-950/40 backdrop-blur-md border border-zinc-900/80 px-5 py-3 rounded-2xl pointer-events-auto">
+        <div className="flex items-center gap-3">
+          <div className="w-8 h-8 rounded-full bg-zinc-900 border border-zinc-800 flex items-center justify-center font-mono text-sm font-bold text-zinc-400">
+            {user.name?.charAt(0).toUpperCase()}
+          </div>
+          <div className="flex flex-col gap-0.5">
+            <h2 className="text-sm font-bold tracking-wide text-zinc-100 font-sans">
+              {user.name}
+            </h2>
+            <span className="text-[9px] font-mono tracking-[0.15em] text-zinc-500 uppercase">
+              Context: {user.role || "Operator"}
+            </span>
+          </div>
         </div>
-        <div className="flex flex-col gap-0.5">
-          <h2 className="text-sm font-bold tracking-wide text-zinc-100 font-sans">
-            {user.name}
-          </h2>
-          <span className="text-[9px] font-mono tracking-[0.15em] text-zinc-500 uppercase">
-            Context: {user.role || "Operator"}
-          </span>
-        </div>
+        
+        <button 
+          onClick={() => setUser(null)}
+          className="px-3 py-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 rounded-xl text-[10px] font-mono tracking-wider text-zinc-400 hover:text-red-400 transition-all active:scale-95"
+        >
+          LOCK ENGINE
+        </button>
       </div>
-
-      {/* Logout Escape Node Asset Overlay */}
-      <button 
-        onClick={() => setUser(null)}
-        className="absolute top-8 right-8 z-50 px-3 py-1.5 bg-zinc-950/40 hover:bg-zinc-900/80 border border-zinc-900 rounded-xl text-[10px] font-mono tracking-wider text-zinc-500 hover:text-red-400 transition-all active:scale-95"
-      >
-        LOCK ENGINE
-      </button>
 
       {/* Stealth black sleep engine container layer */}
       {sleeping && (
@@ -571,6 +572,7 @@ export default function Home() {
       {/* ── USER INTERFACE DASHBOARD FOREGROUND OVERLAY ── */}
       <motion.div
         ref={dashboardContainerRef}
+        onScroll={handleDashboardScroll}
         className="absolute inset-0 z-10 w-full h-full bg-black/40 backdrop-blur-md p-8 overflow-y-auto overscroll-contain"
         initial={{ y: "100%" }}
         animate={{
@@ -578,11 +580,11 @@ export default function Home() {
         }}
         transition={transitionConfig}
       >
-        <div className="max-w-7xl mx-auto min-h-full flex flex-col justify-center pt-16">
+        <div className="max-w-7xl mx-auto min-h-full flex flex-col justify-center pt-24 pb-16">
           
           <div 
             onClick={() => setViewState('mirror')}
-            className="cursor-pointer mx-auto mb-2 text-zinc-600 hover:text-zinc-400 text-xs font-mono flex flex-col items-center py-2"
+            className="cursor-pointer mx-auto mb-4 text-zinc-500 hover:text-zinc-300 text-xs font-mono flex flex-col items-center py-2"
           >
             <span>▼ SWIPE DOWN TO RETURN</span>
           </div>
@@ -608,7 +610,6 @@ export default function Home() {
             <HealthCard />
             <EnvironmentCard />
             
-            {/* Bound attendance block component state pipeline properties mapping inputs */}
             <AttendanceCard 
               status={attendanceStatus}
               setStatus={setAttendanceStatus}
@@ -643,11 +644,31 @@ export default function Home() {
             </GlassCard>
           </div>
 
-          <div 
-            onClick={() => setViewState('mirror')}
-            className="cursor-pointer mx-auto mt-12 text-zinc-600 hover:text-zinc-400 text-xs font-mono flex flex-col items-center py-2 animate-pulse"
-          >
-            <span>▲ SWIPE UP TO CYCLE BACK TO MIRROR</span>
+          {/* Bottom aligned center controls with contextual layout arrow */}
+          <div className="mt-12 flex flex-col items-center justify-center min-h-[60px] relative">
+            <AnimatePresence>
+              {showScrollTopBtn ? (
+                <motion.button
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 10 }}
+                  onClick={scrollToTop}
+                  className="px-6 py-3 bg-zinc-900/90 border border-zinc-800 text-zinc-200 rounded-full font-mono text-xs flex items-center gap-2 hover:bg-zinc-800 transition-colors shadow-lg active:scale-95"
+                >
+                  <span>▲</span> SCROLL TO TOP
+                </motion.button>
+              ) : (
+                <motion.div 
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  onClick={() => setViewState('mirror')}
+                  className="cursor-pointer text-zinc-600 hover:text-zinc-400 text-xs font-mono flex flex-col items-center py-2"
+                >
+                  <span>🪞 MIRROR ENGAGED</span>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
 
         </div>
