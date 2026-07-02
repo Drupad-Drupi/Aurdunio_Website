@@ -208,11 +208,11 @@ export default function HealthCard() {
                 <div className="absolute inset-0 bg-[linear-gradient(to_right,rgba(255,255,255,0.02)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.02)_1px,transparent_1px)] bg-[size:16px_16px]" />
                 <span className="text-5xl animate-bounce drop-shadow-[0_0_15px_rgba(244,63,94,0.3)]">❤️</span>
 
-                {/* GREEN ECG LASER LIGHT LAYER */}
+                {/* GREEN ECG LASER LIGHT LAYER - CONVERTED TO OSCILLATING UP AND DOWN SMOOTH SWEEP */}
                 <div 
                   className="absolute left-0 right-0 h-[2px] bg-emerald-400 shadow-[0_0_15px_#10b981,0_0_30px_#10b981] z-10"
                   style={{
-                    animation: 'sweep 2s linear infinite'
+                    animation: 'sweepUpDown 2.2s ease-in-out infinite'
                   }}
                 />
               </div>
@@ -233,11 +233,10 @@ export default function HealthCard() {
           )}
 
           <style jsx global>{`
-            @keyframes sweep {
-              0% { top: 0%; opacity: 0.3; }
-              10% { opacity: 1; }
-              90% { opacity: 1; }
-              100% { top: 100%; opacity: 0.3; }
+            @keyframes sweepUpDown {
+              0% { top: 0%; opacity: 0.4; }
+              50% { top: 100%; opacity: 1; }
+              100% { top: 0%; opacity: 0.4; }
             }
           `}</style>
         </div>

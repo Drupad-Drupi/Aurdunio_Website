@@ -58,6 +58,13 @@ export default function Home() {
   const [regStep, setRegStep] = useState<"form" | "scanning" | "success">("form");
   const [scannedUid, setScannedUid] = useState("");
 
+  // ── FIX: FORCE SCROLL TO ABSOLUTE TOP ON VIEW STATE CHANGE ──
+  useEffect(() => {
+    if (viewState === 'dashboard' && dashboardContainerRef.current) {
+      dashboardContainerRef.current.scrollTop = 0;
+    }
+  }, [viewState]);
+
   // ── RE-TRIGGERABLE GLOBAL FULLSCREEN FORCE ──
   useEffect(() => {
     const forceFullscreen = () => {
@@ -580,7 +587,7 @@ export default function Home() {
         }}
         transition={transitionConfig}
       >
-        <div className="max-w-7xl mx-auto min-h-full flex flex-col justify-center pt-24 pb-16">
+        <div className="max-w-7xl mx-auto min-h-full flex flex-col justify-center pt-28 pb-16">
           
           <div 
             onClick={() => setViewState('mirror')}
