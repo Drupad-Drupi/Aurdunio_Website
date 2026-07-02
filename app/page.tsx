@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useEffect, useRef } from "react";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 import { API_BASE_URL } from "@/lib/config";
 import SmartMirror from '@/components/SmartMirror';
 import ClockCard from "../components/ClockCard";
@@ -19,6 +19,26 @@ import AttendanceCard from "../components/AttendanceCard";
 export default function Home() {
   const router = useRouter();
   
+  // ── AUTHENTICATION ENGINE SYSTEM STATE ──
+  const [user, setUser] = useState<any>(null);
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [scanLoading, setScanLoading] = useState<boolean>(false);
+  const [passwordLoading, setPasswordLoading] = useState<boolean>(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [showPasswordFallback, setShowPasswordFallback] = useState<boolean>(false);
+
+  // Form Management Bindings for Inline Registration Gateway
+  const [regName, setRegName] = useState("");
+  const [regEmail, setRegEmail] = useState("");
+  const [regRole, setRegRole] = useState("Admin");
+  const [regPassword, setRegPassword] = useState("");
+  const [regConfirmPassword, setRegConfirmPassword] = useState("");
+  const [regFingerId, setRegFingerId] = useState("");
+  const [isFingerScanned, setIsFingerScanned] = useState(false);
+
+  // Form Management Bindings for Fallback Password Security
+  const [loginPassword, setLoginPassword] = useState("");
+
   // ── SCREEN SLEEP ENGINE STATE & TRACKERS ──
   const [sleeping, setSleeping] = useState(false);
   const lastActivity = useRef<number>(Date.now());
@@ -29,15 +49,19 @@ export default function Home() {
   const touchStartY = useRef<number | null>(null);
   const dashboardContainerRef = useRef<HTMLDivElement>(null);
 
-  // ── GLOBAL REGISTRATION MODAL MANAGEMENT ──
+  // ── GLOBAL REGISTRATION MODAL MANAGEMENT (RFID STUDENTS) ──
   const [attendanceStatus, setAttendanceStatus] = useState<string | null>(null);
   const [showRegisterModal, setShowRegisterModal] = useState(false);
-  const [regName, setRegName] = useState("");
-  const [regUsn, setRegUsn] = useState("");
+  const [studentRegName, setStudentRegName] = useState("");
+  const [studentRegUsn, setStudentRegUsn] = useState("");
   const [regStep, setRegStep] = useState<"form" | "scanning" | "success">("form");
   const [scannedUid, setScannedUid] = useState("");
 
+  // ── HARDWARE CONTROL ENGINE LOGIC (POLLING & GESTURES) ──
   useEffect(() => {
+    // Prevent physical execution watchdogs if user is logged out
+    if (!user) return;
+
     const resetTimer = () => {
       lastActivity.current = Date.now();
       setSleeping(false);
@@ -51,7 +75,7 @@ export default function Home() {
     window.addEventListener("keydown", handleUserInteraction);
     window.addEventListener("mousemove", handleUserInteraction);
 
-    // PIR Sensor Polling
+    // PIR Sensor Polling Loop
     const motionPollInterval = setInterval(async () => {
       try {
         const res = await fetch(`${API_BASE_URL}/api/motion`);
@@ -76,7 +100,7 @@ export default function Home() {
 
     // ── GESTURE ENGINE (WHEEL & SCROLL) ──
     const handleWheel = (e: WheelEvent) => {
-      if (sleeping || showRegisterModal) return; // Freeze slide actions if modal registration is active
+      if (sleeping || showRegisterModal) return;
 
       if (viewState === 'mirror') {
         if (e.deltaY > 30) {
@@ -150,8 +174,121 @@ export default function Home() {
       clearInterval(motionPollInterval);
       clearInterval(inactivityCheckInterval);
     };
-  }, [viewState, sleeping, showRegisterModal]);
+  }, [viewState, sleeping, showRegisterModal, user]);
 
+  // ==========================================
+  // GATEWAY BIOMETRIC PIPELINE ACTIONS
+  // ==========================================
+  const handleVerifyFingerprint = async () => {
+    setScanLoading(true);
+    setAuthError(null);
+    setShowPasswordFallback(false);
+    setLoginPassword("");
+
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/fingerprint/verify`);
+      if (!res.ok) throw new Error("Hardware scanning interface returned abnormal response.");
+      
+      const data = await res.json();
+      if (data.success) {
+        setUser(data.user);
+        lastActivity.current = Date.now(); // Prime system activity
+      } else {
+        setAuthError(data.message || "Fingerprint array template match failed.");
+        setShowPasswordFallback(true);
+      }
+    } catch (err: any) {
+      setAuthError("ESP32 link offline or processing timeout. Please use password override.");
+      setShowPasswordFallback(true);
+    } finally {
+      setScanLoading(false);
+    }
+  };
+
+  const handleVerifyPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!loginPassword) return;
+    setPasswordLoading(true);
+    setAuthError(null);
+
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password: loginPassword }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setUser(data.user);
+        lastActivity.current = Date.now();
+      } else {
+        setAuthError(data.message || "Credential authentication challenge denied.");
+      }
+    } catch {
+      setAuthError("Network layer error contacting authorization endpoint.");
+    } finally {
+      setPasswordLoading(false);
+    }
+  };
+
+  const handleScanRegistrationFinger = async () => {
+    if (!regFingerId) return alert("Please map a valid Target Slot ID mapping first.");
+    setScanLoading(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/fingerprint/register-scan`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fingerId: parseInt(regFingerId) }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setIsFingerScanned(true);
+        alert(`Sensor matrix validation success. Enrolled to hardware target Slot ID: ${regFingerId}`);
+      } else {
+        alert(data.error || "Hardware registration template capture timeout.");
+      }
+    } catch {
+      alert("Hardware communication pipe exception caught.");
+    } finally {
+      setScanLoading(false);
+    }
+  };
+
+  const handleSaveRegisteredUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (regPassword !== regConfirmPassword) return alert("Security Validation failed: Passwords mismatch.");
+    if (!isFingerScanned) return alert("Scan matching fingerprint template into hardware array memory first.");
+
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/fingerprint/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fingerId: parseInt(regFingerId),
+          name: regName,
+          email: regEmail,
+          role: regRole,
+          password: regPassword,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        alert("Identity profile provisioning completed! Returning to core authentication gate.");
+        setAuthMode('login');
+        setShowPasswordFallback(false);
+        setAuthError(null);
+        // Clear forms
+        setRegName(""); setRegEmail(""); setRegPassword(""); setRegConfirmPassword(""); setRegFingerId("");
+        setIsFingerScanned(false);
+      } else {
+        alert(data.error || "Database persistence mapping failed.");
+      }
+    } catch {
+      alert("Critical exceptions thrown handling remote account sync.");
+    }
+  };
+
+  // ── ORIGINAL STUDENT ATTENDANCE SYSTEM FLOW ──
   const handleRegisterFlow = async (e: React.FormEvent) => {
     e.preventDefault();
     setRegStep("scanning");
@@ -160,7 +297,7 @@ export default function Home() {
       const res = await fetch(`${API_BASE_URL}/api/students/register`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: regName, usn: regUsn }),
+        body: JSON.stringify({ name: studentRegName, usn: studentRegUsn }),
       });
       
       const data = await res.json();
@@ -171,10 +308,10 @@ export default function Home() {
         
         setTimeout(() => {
           setShowRegisterModal(false);
-          setRegName("");
-          setRegUsn("");
+          setStudentRegName("");
+          setStudentRegUsn("");
           setRegStep("form");
-          setAttendanceStatus(`🎉 ${regName} registered successfully!`);
+          setAttendanceStatus(`🎉 ${studentRegName} registered successfully!`);
         }, 2500);
       } else {
         alert(`Error: ${data.message || "Hardware execution failed."}`);
@@ -187,6 +324,7 @@ export default function Home() {
   };
 
   const handleWakeGesture = () => {
+    if (!user) return;
     setSleeping(false);
     lastActivity.current = Date.now();
   };
@@ -196,11 +334,187 @@ export default function Home() {
     ease: [0.16, 1, 0.3, 1]
   } as const;
 
+  // ==========================================
+  // VIEW RENDER: GATEWAY INTERCEPT LAYER
+  // ==========================================
+  if (!user) {
+    return (
+      <div className="min-h-screen w-screen bg-black text-white flex flex-col items-center justify-center p-6 select-none font-sans relative overflow-hidden">
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(24,24,27,0.4)_0%,transparent_70%)] pointer-events-none" />
+        
+        <div className="w-full max-w-sm bg-zinc-950 border border-zinc-900 p-8 rounded-3xl backdrop-blur-xl shadow-[0_0_50px_rgba(0,0,0,0.8)] z-10 flex flex-col gap-6">
+          <div className="text-center flex flex-col gap-1">
+            <h1 className="text-3xl font-black tracking-tight bg-gradient-to-b from-white to-zinc-500 bg-clip-text text-transparent uppercase font-mono">
+              Reflect Core OS
+            </h1>
+            <p className="text-zinc-600 text-[10px] tracking-[0.2em] font-mono uppercase">
+              System Gateway Access Lock
+            </p>
+          </div>
+
+          <AnimatePresence mode="wait">
+            {authError && (
+              <motion.div 
+                initial={{ opacity: 0, y: -5 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                className="bg-red-950/20 border border-red-900/50 text-red-400 p-3 rounded-xl text-center text-xs font-mono"
+              >
+                ⚠ {authError}
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {authMode === 'login' ? (
+            <div className="flex flex-col gap-5">
+              <div className="flex flex-col items-center gap-3 py-2">
+                <button
+                  onClick={handleVerifyFingerprint}
+                  disabled={scanLoading || passwordLoading}
+                  className={`w-full py-4 rounded-xl font-mono text-xs font-bold uppercase tracking-wider transition-all border ${
+                    scanLoading 
+                      ? "bg-zinc-900 text-zinc-600 border-zinc-800 cursor-not-allowed" 
+                      : "bg-white text-black border-white hover:bg-zinc-200 active:scale-[0.98]"
+                  }`}
+                >
+                  {scanLoading ? "Scanning Vector Array..." : "Scan Biometric Fingerprint"}
+                </button>
+              </div>
+
+              <AnimatePresence>
+                {showPasswordFallback && (
+                  <motion.form 
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: 'auto' }}
+                    exit={{ opacity: 0, height: 0 }}
+                    onSubmit={handleVerifyPassword} 
+                    className="flex flex-col gap-2.5 border-t border-zinc-900 pt-4"
+                  >
+                    <label className="text-zinc-500 text-[10px] font-mono uppercase tracking-wider">Fallback Security Override Passkey</label>
+                    <input
+                      type="password"
+                      placeholder="••••••••"
+                      required
+                      value={loginPassword}
+                      onChange={(e) => setLoginPassword(e.target.value)}
+                      className="w-full p-3 bg-zinc-900 border border-zinc-800 focus:border-zinc-700 rounded-xl text-white text-center focus:outline-none font-mono tracking-widest text-base placeholder-zinc-700"
+                    />
+                    <button
+                      type="submit"
+                      disabled={passwordLoading || !loginPassword}
+                      className="w-full py-2.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 disabled:opacity-30 transition-all font-mono font-bold text-xs uppercase tracking-wider rounded-xl"
+                    >
+                      {passwordLoading ? "Verifying String..." : "Verify Passkey"}
+                    </button>
+                  </motion.form>
+                )}
+              </AnimatePresence>
+
+              <button 
+                onClick={() => {
+                  setAuthMode('register');
+                  setAuthError(null);
+                }} 
+                className="text-[10px] text-zinc-500 hover:text-zinc-400 font-mono tracking-wide underline text-center mt-2"
+              >
+                No Admin Profile Mapped? Register Node Here
+              </button>
+            </div>
+          ) : (
+            // INLINE GATEWAY REGISTRATION SYSTEM
+            <form onSubmit={handleSaveRegisteredUser} className="flex flex-col gap-3">
+              <input
+                type="text" placeholder="Operator Name" required value={regName}
+                onChange={(e) => setRegName(e.target.value)}
+                className="w-full p-2.5 bg-zinc-900 border border-zinc-800 focus:border-zinc-700 rounded-lg text-xs text-white focus:outline-none"
+              />
+              <input
+                type="email" placeholder="Operator Contact Email" required value={regEmail}
+                onChange={(e) => setRegEmail(e.target.value)}
+                className="w-full p-2.5 bg-zinc-900 border border-zinc-800 focus:border-zinc-700 rounded-lg text-xs text-white focus:outline-none"
+              />
+              <input
+                type="password" placeholder="System Security Passkey" required value={regPassword}
+                onChange={(e) => setRegPassword(e.target.value)}
+                className="w-full p-2.5 bg-zinc-900 border border-zinc-800 focus:border-zinc-700 rounded-lg text-xs text-white focus:outline-none"
+              />
+              <input
+                type="password" placeholder="Confirm Security Passkey" required value={regConfirmPassword}
+                onChange={(e) => setRegConfirmPassword(e.target.value)}
+                className="w-full p-2.5 bg-zinc-900 border border-zinc-800 focus:border-zinc-700 rounded-lg text-xs text-white focus:outline-none"
+              />
+              
+              <div className="flex gap-2 items-center">
+                <input
+                  type="number" min="1" max="127" placeholder="Slot ID (1-127)" required value={regFingerId}
+                  onChange={(e) => setRegFingerId(e.target.value)}
+                  className="flex-1 p-2.5 bg-zinc-900 border border-zinc-800 focus:border-zinc-700 rounded-lg text-xs text-white focus:outline-none"
+                />
+                <button
+                  type="button" 
+                  disabled={scanLoading || !regFingerId}
+                  onClick={handleScanRegistrationFinger}
+                  className="px-3 py-2.5 bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 disabled:opacity-40 rounded-lg text-[10px] font-mono uppercase font-bold tracking-wider text-zinc-300 transition-colors"
+                >
+                  {scanLoading ? "Scanning..." : isFingerScanned ? "Scanned ✓" : "Scan Array"}
+                </button>
+              </div>
+
+              <button
+                type="submit"
+                className="w-full py-3 bg-white text-black hover:bg-zinc-200 transition-colors rounded-xl font-mono font-bold text-xs uppercase tracking-wider mt-2"
+              >
+                Provision Identity Node
+              </button>
+
+              <button 
+                type="button" 
+                onClick={() => {
+                  setAuthMode('login');
+                  setAuthError(null);
+                }} 
+                className="text-[10px] text-zinc-500 hover:text-zinc-400 font-mono tracking-wide underline text-center mt-2"
+              >
+                Abort & Return to Identity Terminal
+              </button>
+            </form>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // ==========================================
+  // VIEW RENDER: UNLOCKED ENVIRONMENT LAYOUT
+  // ==========================================
   return (
     <div 
       onDoubleClick={handleWakeGesture} 
       className="h-screen w-screen bg-black select-none relative overflow-hidden"
     >
+      {/* Dynamic Top-Left Core Identity Tracker Asset Overlay */}
+      <div className="absolute top-8 left-8 z-50 flex items-center gap-3 drop-shadow-[0_2px_8px_rgba(0,0,0,1)] bg-zinc-950/20 backdrop-blur-sm border border-zinc-900/50 p-3 rounded-2xl pointer-events-none">
+        <div className="w-8 h-8 rounded-full bg-zinc-900 border border-zinc-800 flex items-center justify-center font-mono text-sm font-bold text-zinc-400">
+          {user.name?.charAt(0).toUpperCase()}
+        </div>
+        <div className="flex flex-col gap-0.5">
+          <h2 className="text-sm font-bold tracking-wide text-zinc-100 font-sans">
+            {user.name}
+          </h2>
+          <span className="text-[9px] font-mono tracking-[0.15em] text-zinc-500 uppercase">
+            Context: {user.role || "Operator"}
+          </span>
+        </div>
+      </div>
+
+      {/* Logout Escape Node Asset Overlay */}
+      <button 
+        onClick={() => setUser(null)}
+        className="absolute top-8 right-8 z-50 px-3 py-1.5 bg-zinc-950/40 hover:bg-zinc-900/80 border border-zinc-900 rounded-xl text-[10px] font-mono tracking-wider text-zinc-500 hover:text-red-400 transition-all active:scale-95"
+      >
+        LOCK ENGINE
+      </button>
+
       {/* Stealth black sleep engine container layer */}
       {sleeping && (
         <div className="fixed inset-0 bg-black z-50 cursor-none transition-opacity duration-1000 pointer-events-auto" />
@@ -236,7 +550,7 @@ export default function Home() {
         }}
         transition={transitionConfig}
       >
-        <div className="max-w-7xl mx-auto min-h-full flex flex-col justify-center">
+        <div className="max-w-7xl mx-auto min-h-full flex flex-col justify-center pt-16">
           
           <div 
             onClick={() => setViewState('mirror')}
@@ -281,21 +595,21 @@ export default function Home() {
             <RelayCard />
 
             <GlassCard
-              onClick={() => router.push("/fingerprint")}
+              onClick={() => setViewState('mirror')}
               className="cursor-pointer group hover:border-zinc-500/30 transition-all duration-300 flex flex-col justify-between"
             >
               <div className="flex items-center gap-2 mb-4">
-                <span className="text-xl">🔐</span>
+                <span className="text-xl">🪞</span>
                 <h2 className="text-xs font-medium tracking-wide text-zinc-400 uppercase">
-                  Fingerprint System
+                  System Mode
                 </h2>
               </div>
               <div className="space-y-1">
                 <p className="text-2xl font-light text-zinc-200 group-hover:text-white transition-colors">
-                  Biometric Gateway
+                  Return To Mirror
                 </p>
                 <p className="text-xs text-zinc-500 font-sans">
-                  Click to Register or Verify Identity
+                  Active Operator session: {user.name}
                 </p>
               </div>
             </GlassCard>
@@ -311,8 +625,7 @@ export default function Home() {
         </div>
       </motion.div>
 
-      {/* ── MODAL COMPONENT WINDOW CONTEXT PLACEMENT AREA ── */}
-      {/* Having it here lets 'fixed' safely render across the entire screen viewport without clipping inside grid elements */}
+      {/* ── MODAL COMPONENT WINDOW CONTEXT PLACEMENT AREA (STUDENTS EXCLUSIVE) ── */}
       {showRegisterModal && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
           <div className="bg-zinc-950 border border-zinc-800 rounded-2xl w-full max-w-sm p-6 min-h-[280px] flex flex-col justify-center shadow-2xl">
@@ -332,8 +645,8 @@ export default function Home() {
                       type="text"
                       required
                       placeholder="John Doe"
-                      value={regName}
-                      onChange={(e) => setRegName(e.target.value)}
+                      value={studentRegName}
+                      onChange={(e) => setStudentRegName(e.target.value)}
                       className="w-full bg-zinc-900 border border-zinc-800 focus:border-zinc-600 rounded-lg p-2 text-sm text-white focus:outline-none placeholder-zinc-600"
                     />
                   </div>
@@ -344,8 +657,8 @@ export default function Home() {
                       type="text"
                       required
                       placeholder="1XX22XX000"
-                      value={regUsn}
-                      onChange={(e) => setRegUsn(e.target.value)}
+                      value={studentRegUsn}
+                      onChange={(e) => setStudentRegUsn(e.target.value)}
                       className="w-full bg-zinc-900 border border-zinc-800 focus:border-zinc-600 rounded-lg p-2 text-sm text-white focus:outline-none placeholder-zinc-600"
                     />
                   </div>
@@ -398,7 +711,7 @@ export default function Home() {
                     Registration Successful!
                   </h4>
                   <p className="text-xs text-zinc-300 font-medium">
-                    {regName}
+                    {studentRegName}
                   </p>
                   <p className="text-[10px] text-zinc-500 font-mono">
                     UID Assigned: {scannedUid}
