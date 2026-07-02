@@ -57,30 +57,31 @@ export default function Home() {
   const [regStep, setRegStep] = useState<"form" | "scanning" | "success">("form");
   const [scannedUid, setScannedUid] = useState("");
 
-  // ── AUTOMATED FULLSCREEN CONTROLLER ──
+  // ── RE-TRIGGERABLE GLOBAL FULLSCREEN FORCE ──
   useEffect(() => {
-    const enterFullscreen = () => {
-      const element = document.documentElement;
-      
-      if (element.requestFullscreen) {
-        element.requestFullscreen();
-      } else if ((element as any).mozRequestFullScreen) { // Firefox
-        (element as any).mozRequestFullScreen();
-      } else if ((element as any).webkitRequestFullscreen) { // Chrome, Safari and Opera
-        (element as any).webkitRequestFullscreen();
-      } else if ((element as any).msRequestFullscreen) { // IE/Edge
-        (element as any).msRequestFullscreen();
+    const forceFullscreen = () => {
+      const docElm = document.documentElement;
+      // Check if already in fullscreen to avoid breaking active sessions
+      if (!document.fullscreenElement && !(document as any).webkitFullscreenElement && !(document as any).mozFullScreenElement) {
+        if (docElm.requestFullscreen) {
+          docElm.requestFullscreen().catch(() => {});
+        } else if ((docElm as any).mozRequestFullScreen) {
+          (docElm as any).mozRequestFullScreen();
+        } else if ((docElm as any).webkitRequestFullscreen) {
+          (docElm as any).webkitRequestFullscreen();
+        } else if ((docElm as any).msRequestFullscreen) {
+          (docElm as any).msRequestFullscreen();
+        }
       }
     };
 
-    // Browsers require a user gesture to enter fullscreen mode.
-    // This triggers on the absolute first interaction seamlessly.
-    window.addEventListener("click", enterFullscreen, { once: true });
-    window.addEventListener("touchstart", enterFullscreen, { once: true });
+    // Bind interaction triggers across the entire application lifespan
+    window.addEventListener("click", forceFullscreen);
+    window.addEventListener("touchstart", forceFullscreen);
 
     return () => {
-      window.removeEventListener("click", enterFullscreen);
-      window.removeEventListener("touchstart", enterFullscreen);
+      window.removeEventListener("click", forceFullscreen);
+      window.removeEventListener("touchstart", forceFullscreen);
     };
   }, []);
 
@@ -366,7 +367,7 @@ export default function Home() {
   // ==========================================
   if (!user) {
     return (
-      <div className="min-h-screen w-screen bg-black text-white flex flex-col items-center justify-center p-6 select-none font-sans relative overflow-hidden">
+      <div className="min-h-screen w-screen bg-black text-white flex flex-col items-center justify-center p-6 select-none font-sans relative overflow-hidden overscroll-none touch-none">
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(24,24,27,0.4)_0%,transparent_70%)] pointer-events-none" />
         
         <div className="w-full max-w-sm bg-zinc-950 border border-zinc-900 p-8 rounded-3xl backdrop-blur-xl shadow-[0_0_50px_rgba(0,0,0,0.8)] z-10 flex flex-col gap-6">
@@ -517,7 +518,7 @@ export default function Home() {
   return (
     <div 
       onDoubleClick={handleWakeGesture} 
-      className="h-screen w-screen bg-black select-none relative overflow-hidden"
+      className="h-screen w-screen bg-black select-none relative overflow-hidden overscroll-none"
     >
       {/* Dynamic Top-Left Core Identity Tracker Asset Overlay */}
       <div className="absolute top-8 left-8 z-50 flex items-center gap-3 drop-shadow-[0_2px_8px_rgba(0,0,0,1)] bg-zinc-950/20 backdrop-blur-sm border border-zinc-900/50 p-3 rounded-2xl pointer-events-none">
@@ -570,7 +571,7 @@ export default function Home() {
       {/* ── USER INTERFACE DASHBOARD FOREGROUND OVERLAY ── */}
       <motion.div
         ref={dashboardContainerRef}
-        className="absolute inset-0 z-10 w-full h-full bg-black/40 backdrop-blur-md p-8 overflow-y-auto"
+        className="absolute inset-0 z-10 w-full h-full bg-black/40 backdrop-blur-md p-8 overflow-y-auto overscroll-contain"
         initial={{ y: "100%" }}
         animate={{
           y: viewState === 'dashboard' ? "0%" : "100%"
@@ -654,7 +655,7 @@ export default function Home() {
 
       {/* ── MODAL COMPONENT WINDOW CONTEXT PLACEMENT AREA (STUDENTS EXCLUSIVE) ── */}
       {showRegisterModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 overscroll-none touch-none">
           <div className="bg-zinc-950 border border-zinc-800 rounded-2xl w-full max-w-sm p-6 min-h-[280px] flex flex-col justify-center shadow-2xl">
             
             {/* STEP 1: FORM */}
