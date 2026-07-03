@@ -65,9 +65,17 @@ export default function Home() {
     }
   }, [viewState]);
 
-  // ── RE-TRIGGERABLE GLOBAL FULLSCREEN FORCE ──
+  // ── RE-TRIGGERABLE GLOBAL FULLSCREEN FORCE (FIXED FOR IPAD) ──
   useEffect(() => {
     const forceFullscreen = () => {
+      // Check if device is an iOS/iPadOS device
+      const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || 
+                    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      
+      // iPadOS WebKit security blocks software keyboards during programmatically triggered fullscreen loops.
+      // We explicitly return out to protect input initialization.
+      if (isIOS) return;
+
       const docElm = document.documentElement;
       if (!document.fullscreenElement && !(document as any).webkitFullscreenElement && !(document as any).mozFullScreenElement) {
         if (docElm.requestFullscreen) {
@@ -375,7 +383,8 @@ export default function Home() {
   // ==========================================
   if (!user) {
     return (
-      <div className="min-h-screen w-screen bg-black text-white flex flex-col items-center justify-center p-6 select-none font-sans relative overflow-hidden overscroll-none touch-none">
+      /* REMOVED touch-none so that input focus requests successfully clear to device layers */
+      <div className="min-h-screen w-screen bg-black text-white flex flex-col items-center justify-center p-6 select-none relative overflow-hidden overscroll-none">
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(24,24,27,0.4)_0%,transparent_70%)] pointer-events-none" />
         
         <div className="w-full max-w-sm bg-zinc-950 border border-zinc-900 p-8 rounded-3xl backdrop-blur-xl shadow-[0_0_50px_rgba(0,0,0,0.8)] z-10 flex flex-col gap-6">
@@ -683,7 +692,8 @@ export default function Home() {
 
       {/* ── MODAL COMPONENT WINDOW CONTEXT PLACEMENT AREA (STUDENTS EXCLUSIVE) ── */}
       {showRegisterModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 overscroll-none touch-none">
+        /* REMOVED touch-none wrapper layer so tablet software keyboards can trigger on input focuses */
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 overscroll-none">
           <div className="bg-zinc-950 border border-zinc-800 rounded-2xl w-full max-w-sm p-6 min-h-[280px] flex flex-col justify-center shadow-2xl">
             
             {/* STEP 1: FORM */}
