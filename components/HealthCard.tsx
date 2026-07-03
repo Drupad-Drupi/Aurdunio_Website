@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { createPortal } from "react-dom"; // Import createPortal
+import { createPortal } from "react-dom";
 import { API_BASE_URL } from "@/lib/config";
 import GlassCard from "./GlassCard";
 
@@ -16,7 +16,6 @@ export default function HealthCard() {
   const [countdown, setCountdown] = useState(3);
   const [scanProgress, setScanProgress] = useState(15);
   
-  // Mounted check to safely use document in Next.js SSR environment
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -30,22 +29,24 @@ export default function HealthCard() {
     setCountdown(3);
   };
 
+  // 1. Countdown Handler: When countdown hits 0, trigger scanning AND the API call immediately
   useEffect(() => {
     if (phase !== "countdown") return;
     if (countdown === 0) {
       setPhase("scanning");
       setScanProgress(15);
+      fetchTelemetryData(); // ✨ FIXED: Start backend reading & turn sensor LED on right now!
       return;
     }
     const timer = setTimeout(() => setCountdown((prev) => prev - 1), 1000);
     return () => clearTimeout(timer);
   }, [countdown, phase]);
 
+  // 2. UI Timer Progress: Runs purely as a visual countdown indicator while backend reads
   useEffect(() => {
     if (phase !== "scanning") return;
     if (scanProgress === 0) {
-      fetchTelemetryData();
-      return;
+      return; // Do nothing here, the API function handles clearing states when it returns
     }
     const timer = setTimeout(() => setScanProgress((prev) => prev - 1), 1000);
     return () => clearTimeout(timer);
@@ -65,6 +66,7 @@ export default function HealthCard() {
       console.error("Manual biometric check failed:", error);
       setStatus("Error");
     } finally {
+      // Safely close the screen overlay once the backend finishes tracking data
       setShowOverlay(false);
       setPhase("idle");
     }
@@ -109,7 +111,6 @@ export default function HealthCard() {
     }
   ];
 
-  // Render the Overlay via a Portal to attach it to document.body directly
   const renderOverlayPortal = () => {
     if (!showOverlay || !mounted) return null;
 
@@ -159,7 +160,7 @@ export default function HealthCard() {
           }
         `}</style>
       </div>,
-      document.body // Breaks completely out of the Framer Motion DOM hierarchy
+      document.body
     );
   };
 
@@ -223,7 +224,6 @@ export default function HealthCard() {
         </div>
       </GlassCard>
 
-      {/* Render the portal output safely alongside the card component */}
       {renderOverlayPortal()}
     </>
   );
