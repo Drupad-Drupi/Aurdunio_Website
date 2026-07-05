@@ -29,6 +29,13 @@ const INDIAN_HOLIDAYS: Record<string, string> = {
   "12-25": "Christmas Day",
 };
 
+// Helper function to safely get YYYY-MM-DD in local system timezone instead of UTC
+const getLocalYYYYMMDD = (date: Date) => {
+  const offset = date.getTimezoneOffset();
+  const localDate = new Date(date.getTime() - offset * 60 * 1000);
+  return localDate.toISOString().split("T")[0];
+};
+
 export default function ClockCard() {
   const [mounted, setMounted] = useState(false);
   const [time, setTime] = useState(new Date());
@@ -42,10 +49,8 @@ export default function ClockCard() {
 
   const [schedules, setSchedules] = useState<any[]>([]);
   
-  // Interactive Tracker: Defaults to today's date layout string
-  const [selectedDate, setSelectedDate] = useState<string>(
-    new Date().toISOString().split("T")[0]
-  );
+  // Timezone-safe initialization for selected date tracking
+  const [selectedDate, setSelectedDate] = useState<string>(getLocalYYYYMMDD(new Date()));
 
   useEffect(() => {
     setMounted(true);
@@ -181,7 +186,7 @@ export default function ClockCard() {
   for (let d = 1; d <= totalDaysInMonth; d++) calendarDays.push(d);
 
   const today = new Date();
-  const todayString = today.toISOString().split("T")[0];
+  const todayString = getLocalYYYYMMDD(today);
   const isCurrentMonthView = today.getFullYear() === currentYear && today.getMonth() === currentMonth;
 
   // Filter schedules and identify holiday properties for whatever cell is selected
@@ -193,8 +198,12 @@ export default function ClockCard() {
   // Helper to format human readable output titles for the status panel
   const getFriendlyDateLabel = () => {
     if (selectedDate === todayString) return "TODAY'S SCHEDULE";
-    const d = new Date(selectedDate);
-    return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }).toUpperCase();
+    
+    // Split date to avoid timezone subtraction errors when creating objects manually
+    const [year, month, day] = selectedDate.split("-").map(Number);
+    const parsedDate = new Date(year, month - 1, day);
+    
+    return parsedDate.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }).toUpperCase();
   };
 
   return (
