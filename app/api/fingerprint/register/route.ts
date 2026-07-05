@@ -1,12 +1,6 @@
 // app/api/fingerprint/register/route.ts
 import { NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
-
-// Initializes Supabase using your service role key (safely bypasses RLS on server)
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
+import { supabase } from '@/lib/supabase';
 
 export async function POST(request: Request) {
   try {
@@ -29,7 +23,7 @@ export async function POST(request: Request) {
           email: email || null,
           role: role || null,
           finger_id: parseInt(fingerId),
-          face_descriptor: faceDescriptor || null // JavaScript standard number array map natively to double precision[]
+          face_descriptor: faceDescriptor || null // Saves array natively into double precision[]
         }
       ])
       .select()

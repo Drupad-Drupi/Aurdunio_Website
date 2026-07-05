@@ -71,7 +71,7 @@ export default function RegisterPage({ faceDescriptor }: RegisterPageProps) {
       // STEP 2: Commit metadata and face metrics straight to Supabase via Next.js api wrapper route
       setScanStatus("Writing structural identity map to database collection...");
 
-      // Point directly to our resolved api folder path
+      // Point directly to our resolved local Next.js api endpoint subdirectory path
       const dbRes = await fetch(`/api/fingerprint/register`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },

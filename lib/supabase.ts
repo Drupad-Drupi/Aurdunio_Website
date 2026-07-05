@@ -1,10 +1,14 @@
-import { createClient } from "@supabase/supabase-js";
+// lib/supabase.ts
+import { createClient } from '@supabase/supabase-js';
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://ijctijpvahlaaekednrv.supabase.co";
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-// Prevents initialization failure from completely breaking the build process if variables are evaluated during static generation passes
+if (!supabaseUrl || !supabaseServiceKey) {
+  console.warn("⚠️ Supabase compilation tokens are missing or not injected yet.");
+}
+
 export const supabase = createClient(
-  supabaseUrl,
-  supabaseAnonKey || "dummy-key-for-build-safety"
+  supabaseUrl || 'https://placeholder-url.supabase.co',
+  supabaseServiceKey || 'placeholder-key'
 );
