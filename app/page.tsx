@@ -4,6 +4,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import * as faceapi from "face-api.js";
 import { API_BASE_URL } from "@/lib/config";
 import SmartMirror from '@/components/SmartMirror';
 import ClockCard from "../components/ClockCard";
@@ -28,6 +29,16 @@ export default function Home() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [showPasswordFallback, setShowPasswordFallback] = useState<boolean>(false);
 
+  // ── 2FA MULTI-FACTOR ENGINE STATE ──
+  const [twoFactorPending, setTwoFactorPending] = useState<boolean>(false);
+  const [pendingUser, setPendingUser] = useState<any>(null);
+  const [faceStatus, setFaceStatus] = useState<string>("Initializing Camera Vector Layer...");
+  const [modelsLoaded, setModelsLoaded] = useState<boolean>(false);
+  
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const faceIntervalRef = useRef<NodeJS.Timeout | null>(null);
+
   // Form Management Bindings for Inline Registration Gateway
   const [regName, setRegName] = useState("");
   const [regEmail, setRegEmail] = useState("");
@@ -36,6 +47,11 @@ export default function Home() {
   const [regConfirmPassword, setRegConfirmPassword] = useState("");
   const [regFingerId, setRegFingerId] = useState("");
   const [isFingerScanned, setIsFingerScanned] = useState(false);
+  
+  // ── NEW BIOMETRIC REGISTRATION VECTOR STATES ──
+  const [regFaceDescriptor, setRegFaceDescriptor] = useState<number[] | null>(null);
+  const [isFaceScanned, setIsFaceScanned] = useState(false);
+  const [isRegFaceActive, setIsRegFaceActive] = useState(false);
 
   // Form Management Bindings for Fallback Password Security
   const [loginPassword, setLoginPassword] = useState("");
@@ -59,22 +75,34 @@ export default function Home() {
   const [regStep, setRegStep] = useState<"form" | "scanning" | "success">("form");
   const [scannedUid, setScannedUid] = useState("");
 
-  // ── FIX: FORCE SCROLL TO ABSOLUTE TOP ON VIEW STATE CHANGE ──
+  // Pre-load faceapi neural networks silently on mount
+  useEffect(() => {
+    async function preloadModels() {
+      try {
+        const MODEL_URL = "/models";
+        await Promise.all([
+          faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+          faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
+          faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL),
+        ]);
+        setModelsLoaded(true);
+      } catch (err) {
+        console.error("Failed to preload FaceAPI configurations:", err);
+      }
+    }
+    preloadModels();
+  }, []);
+
   useEffect(() => {
     if (viewState === 'dashboard' && dashboardContainerRef.current) {
       dashboardContainerRef.current.scrollTop = 0;
     }
   }, [viewState]);
 
-  // ── RE-TRIGGERABLE GLOBAL FULLSCREEN FORCE (FIXED FOR IPAD) ──
   useEffect(() => {
     const forceFullscreen = () => {
-      // Check if device is an iOS/iPadOS device
       const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || 
                     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-      
-      // iPadOS WebKit security blocks software keyboards during programmatically triggered fullscreen loops.
-      // We explicitly return out to protect input initialization.
       if (isIOS) return;
 
       const docElm = document.documentElement;
@@ -100,12 +128,10 @@ export default function Home() {
     };
   }, []);
 
-  // ── MONITOR DASHBOARD CONTAINER SCROLL TO REVEAL TOP BUTTON ──
   const handleDashboardScroll = () => {
     const container = dashboardContainerRef.current;
     if (!container) return;
     
-    // Show arrow button when near or at the bottom layout threshold
     const isNearBottom = container.scrollHeight - container.scrollTop <= container.clientHeight + 100;
     setShowScrollTopBtn(isNearBottom && container.scrollTop > 200);
   };
@@ -117,7 +143,6 @@ export default function Home() {
     });
   };
 
-  // ── HARDWARE CONTROL ENGINE LOGIC (POLLING & GESTURES) ──
   useEffect(() => {
     if (!user) return;
 
@@ -134,7 +159,6 @@ export default function Home() {
     window.addEventListener("keydown", handleUserInteraction);
     window.addEventListener("mousemove", handleUserInteraction);
 
-    // PIR Sensor Polling Loop
     const motionPollInterval = setInterval(async () => {
       try {
         const res = await fetch(`${API_BASE_URL}/api/motion`);
@@ -150,14 +174,12 @@ export default function Home() {
       }
     }, 1000);
 
-    // Inactivity Watchdog
     const inactivityCheckInterval = setInterval(() => {
       if (Date.now() - lastActivity.current > 30000) {
         setSleeping(true);
       }
     }, 1000);
 
-    // ── GESTURE ENGINE (WHEEL & SCROLL) ──
     const handleWheel = (e: WheelEvent) => {
       if (sleeping || showRegisterModal) return;
 
@@ -170,7 +192,6 @@ export default function Home() {
         const container = dashboardContainerRef.current;
         if (!container) return;
 
-        // Only allow navigation back to mirror if we manually swipe up at the dead top
         if (container.scrollTop === 0 && e.deltaY < -30) {
           setViewState('mirror');
           resetTimer();
@@ -178,7 +199,6 @@ export default function Home() {
       }
     };
 
-    // ── GESTURE ENGINE (TOUCH / SWIPE) ──
     const handleTouchStart = (e: TouchEvent) => {
       touchStartY.current = e.touches[0].clientY;
     };
@@ -224,8 +244,164 @@ export default function Home() {
   }, [viewState, sleeping, showRegisterModal, user]);
 
   // ==========================================
-  // GATEWAY BIOMETRIC PIPELINE ACTIONS
+  // TWO-FACTOR BIOMETRIC PIPELINE ACTIONS
   // ==========================================
+  
+  const startFaceTracking2FA = (targetUser: any) => {
+    setTwoFactorPending(true);
+    setPendingUser(targetUser);
+    setFaceStatus("Acquiring video peripherals...");
+
+    setTimeout(() => {
+      navigator.mediaDevices
+        .getUserMedia({ video: { width: 320, height: 240, facingMode: "user" } })
+        .then((stream) => {
+          if (videoRef.current) {
+            videoRef.current.srcObject = stream;
+          }
+        })
+        .catch((err) => {
+          console.error(err);
+          setAuthError("2FA Failed: Camera layout access denied.");
+          setTwoFactorPending(false);
+        });
+    }, 100);
+  };
+
+  const stopFaceTracking2FA = () => {
+    if (faceIntervalRef.current) clearInterval(faceIntervalRef.current);
+    if (videoRef.current && videoRef.current.srcObject) {
+      const stream = videoRef.current.srcObject as MediaStream;
+      stream.getTracks().forEach(track => track.stop());
+    }
+    setTwoFactorPending(false);
+  };
+
+  const handleFaceVideoPlay = () => {
+    if (!videoRef.current || !canvasRef.current) return;
+
+    const displaySize = { 
+      width: videoRef.current.videoWidth, 
+      height: videoRef.current.videoHeight 
+    };
+    faceapi.matchDimensions(canvasRef.current, displaySize);
+
+    faceIntervalRef.current = setInterval(async () => {
+      if (!videoRef.current) return;
+
+      const detections = await faceapi
+        .detectAllFaces(videoRef.current, new faceapi.TinyFaceDetectorOptions())
+        .withFaceLandmarks()
+        .withFaceDescriptors();
+
+      const resizedDetections = faceapi.resizeResults(detections, displaySize);
+      
+      const canvas = canvasRef.current;
+      if (canvas) {
+        const ctx = canvas.getContext("2d");
+        if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+        faceapi.draw.drawDetections(canvas, resizedDetections);
+      }
+
+      if (detections.length > 0) {
+        setFaceStatus("Target Acquired. Verifying identity token...");
+        const faceDescriptor = detections[0].descriptor;
+
+        try {
+          const res = await fetch(`${API_BASE_URL}/api/face/verify`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ 
+              descriptor: Array.from(faceDescriptor),
+              userId: pendingUser?.id || pendingUser?._id 
+            }),
+          });
+          const data = await res.json();
+
+          if (data.success) {
+            setFaceStatus("Verification Success! Loading Core Systems...");
+            clearInterval(faceIntervalRef.current!);
+            
+            if (videoRef.current && videoRef.current.srcObject) {
+              (videoRef.current.srcObject as MediaStream).getTracks().forEach(t => t.stop());
+            }
+
+            setUser(pendingUser);
+            setTwoFactorPending(false);
+            setPendingUser(null);
+            lastActivity.current = Date.now();
+          } else {
+            setFaceStatus("Identity token mismatch. Keep looking at scanner...");
+          }
+        } catch (err) {
+          console.error("2FA communication link issue:", err);
+        }
+      } else {
+        setFaceStatus("Searching for facial matrix vectors...");
+      }
+    }, 300);
+  };
+
+  // ── NEW: ENROLLMENT FACE SCAN TRACKING LOOP ──
+  const startRegistrationFaceTracking = () => {
+    setIsRegFaceActive(true);
+    setFaceStatus("Mapping Node Geometry Matrix...");
+
+    setTimeout(() => {
+      navigator.mediaDevices
+        .getUserMedia({ video: { width: 320, height: 240, facingMode: "user" } })
+        .then((stream) => {
+          if (videoRef.current) videoRef.current.srcObject = stream;
+        })
+        .catch((err) => {
+          console.error(err);
+          alert("Registration Matrix Error: Camera hardware offline.");
+          setIsRegFaceActive(false);
+        });
+    }, 100);
+  };
+
+  const handleRegistrationFaceVideoPlay = () => {
+    if (!videoRef.current || !canvasRef.current) return;
+
+    const displaySize = { 
+      width: videoRef.current.videoWidth, 
+      height: videoRef.current.videoHeight 
+    };
+    faceapi.matchDimensions(canvasRef.current, displaySize);
+
+    faceIntervalRef.current = setInterval(async () => {
+      if (!videoRef.current) return;
+
+      const detections = await faceapi
+        .detectAllFaces(videoRef.current, new faceapi.TinyFaceDetectorOptions())
+        .withFaceLandmarks()
+        .withFaceDescriptors();
+
+      const resizedDetections = faceapi.resizeResults(detections, displaySize);
+      const canvas = canvasRef.current;
+      if (canvas) {
+        const ctx = canvas.getContext("2d");
+        if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+        faceapi.draw.drawDetections(canvas, resizedDetections);
+      }
+
+      if (detections.length > 0) {
+        setFaceStatus("Face Enrolled! Core Vectors Extracted.");
+        setRegFaceDescriptor(Array.from(detections[0].descriptor));
+        setIsFaceScanned(true);
+
+        clearInterval(faceIntervalRef.current!);
+        if (videoRef.current && videoRef.current.srcObject) {
+          (videoRef.current.srcObject as MediaStream).getTracks().forEach(t => t.stop());
+        }
+        setIsRegFaceActive(false);
+      } else {
+        setFaceStatus("Analyzing coordinate paths... center your eyes on the camera.");
+      }
+    }, 300);
+  };
+
   const handleVerifyFingerprint = async () => {
     setScanLoading(true);
     setAuthError(null);
@@ -238,8 +414,7 @@ export default function Home() {
       
       const data = await res.json();
       if (data.success) {
-        setUser(data.user);
-        lastActivity.current = Date.now();
+        startFaceTracking2FA(data.user);
       } else {
         setAuthError(data.message || "Fingerprint array template match failed.");
         setShowPasswordFallback(true);
@@ -266,8 +441,7 @@ export default function Home() {
       });
       const data = await res.json();
       if (data.success) {
-        setUser(data.user);
-        lastActivity.current = Date.now();
+        startFaceTracking2FA(data.user);
       } else {
         setAuthError(data.message || "Credential authentication challenge denied.");
       }
@@ -305,6 +479,7 @@ export default function Home() {
     e.preventDefault();
     if (regPassword !== regConfirmPassword) return alert("Security Validation failed: Passwords mismatch.");
     if (!isFingerScanned) return alert("Scan matching fingerprint template into hardware array memory first.");
+    if (!isFaceScanned || !regFaceDescriptor) return alert("Please register the face matrix to map 2-Factor requirements.");
 
     try {
       const res = await fetch(`${API_BASE_URL}/api/fingerprint/register`, {
@@ -316,6 +491,7 @@ export default function Home() {
           email: regEmail,
           role: regRole,
           password: regPassword,
+          faceDescriptor: regFaceDescriptor, // Passing the face model floating-point array
         }),
       });
       const data = await res.json();
@@ -326,6 +502,8 @@ export default function Home() {
         setAuthError(null);
         setRegName(""); setRegEmail(""); setRegPassword(""); setRegConfirmPassword(""); setRegFingerId("");
         setIsFingerScanned(false);
+        setIsFaceScanned(false);
+        setRegFaceDescriptor(null);
       } else {
         alert(data.error || "Database persistence mapping failed.");
       }
@@ -344,7 +522,6 @@ export default function Home() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: studentRegName, usn: studentRegUsn }),
       });
-      
       const data = await res.json();
       
       if (data.success) {
@@ -410,7 +587,49 @@ export default function Home() {
             )}
           </AnimatePresence>
 
-          {authMode === 'login' ? (
+          {/* TWO FACTOR VERIFICATION OVERLAY SCREEN INTERCEPT */}
+          {twoFactorPending ? (
+            <div className="flex flex-col gap-4 items-center">
+              <div className="text-center">
+                <span className="text-[10px] font-mono text-amber-500 uppercase tracking-widest animate-pulse">
+                  [ 2FA Multi-Factor Active ]
+                </span>
+                <p className="text-zinc-400 font-mono text-xs mt-1">{faceStatus}</p>
+              </div>
+
+              <div className="relative w-full aspect-video bg-zinc-900 border border-zinc-800 rounded-xl overflow-hidden shadow-inner flex items-center justify-center">
+                {!modelsLoaded && (
+                  <div className="absolute inset-0 bg-black/60 z-20 flex items-center justify-center text-xs font-mono text-zinc-500">
+                    Hydrating Model Matrix Arrays...
+                  </div>
+                )}
+                <video
+                  ref={videoRef}
+                  autoPlay
+                  muted
+                  playsInline
+                  onPlay={handleFaceVideoPlay}
+                  className="w-full h-full object-cover transform -scale-x-100"
+                />
+                <canvas
+                  ref={canvasRef}
+                  className="absolute top-0 left-0 w-full h-full pointer-events-none transform -scale-x-100"
+                />
+              </div>
+
+              <p className="text-[10px] text-zinc-500 font-mono text-center">
+                Operator Profile: <span className="text-zinc-300 font-bold">{pendingUser?.name}</span>
+              </p>
+
+              <button
+                type="button"
+                onClick={stopFaceTracking2FA}
+                className="w-full py-2 bg-zinc-900 hover:bg-zinc-850 border border-zinc-800 text-zinc-400 font-mono text-[10px] uppercase rounded-xl tracking-wider transition-all cursor-pointer"
+              >
+                Abort & Return to Gate
+              </button>
+            </div>
+          ) : authMode === 'login' ? (
             <div className="flex flex-col gap-5">
               <div className="flex flex-col items-center gap-3 py-2">
                 <button
@@ -489,6 +708,7 @@ export default function Home() {
                 className="w-full p-2.5 bg-zinc-900 border border-zinc-800 focus:border-zinc-700 rounded-lg text-xs text-white focus:outline-none"
               />
               
+              {/* 1. Fingerprint Scanning Biometric Section */}
               <div className="flex gap-2 items-center">
                 <input
                   type="number" min="1" max="127" placeholder="Slot ID (1-127)" required value={regFingerId}
@@ -501,13 +721,52 @@ export default function Home() {
                   onClick={handleScanRegistrationFinger}
                   className="px-3 py-2.5 bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 disabled:opacity-40 rounded-lg text-[10px] font-mono uppercase font-bold tracking-wider text-zinc-300 transition-colors cursor-pointer"
                 >
-                  {scanLoading ? "Scanning..." : isFingerScanned ? "Scanned ✓" : "Scan Array"}
+                  {scanLoading ? "Scanning..." : isFingerScanned ? "Finger ✓" : "Scan Finger"}
                 </button>
+              </div>
+
+              {/* 2. Face Recognition Biometric Vector Section */}
+              <div className="flex flex-col gap-2 mt-1 border-t border-zinc-900 pt-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-mono text-zinc-500 uppercase">Face Recognition Node:</span>
+                  <button
+                    type="button"
+                    onClick={startRegistrationFaceTracking}
+                    disabled={isRegFaceActive}
+                    className={`px-3 py-1.5 font-mono text-[10px] uppercase rounded-lg border tracking-wider transition-all ${
+                      isFaceScanned 
+                        ? "bg-emerald-950/40 text-emerald-400 border-emerald-900" 
+                        : "bg-zinc-900 text-zinc-300 border-zinc-800 hover:bg-zinc-800"
+                    }`}
+                  >
+                    {isRegFaceActive ? "Capturing..." : isFaceScanned ? "Face Scanned ✓" : "Capture Face Matrix"}
+                  </button>
+                </div>
+
+                {isRegFaceActive && (
+                  <div className="flex flex-col gap-2 items-center mt-1">
+                    <p className="text-[9px] font-mono text-amber-500 animate-pulse text-center">{faceStatus}</p>
+                    <div className="relative w-full aspect-video bg-zinc-900 border border-zinc-800 rounded-xl overflow-hidden shadow-inner flex items-center justify-center">
+                      <video
+                        ref={videoRef}
+                        autoPlay
+                        muted
+                        playsInline
+                        onPlay={handleRegistrationFaceVideoPlay}
+                        className="w-full h-full object-cover transform -scale-x-100"
+                      />
+                      <canvas
+                        ref={canvasRef}
+                        className="absolute top-0 left-0 w-full h-full pointer-events-none transform -scale-x-100"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
 
               <button
                 type="submit"
-                className="w-full py-3 bg-white text-black hover:bg-zinc-200 transition-colors rounded-xl font-mono font-bold text-xs uppercase tracking-wider mt-2 cursor-pointer"
+                className="w-full py-3 bg-white text-black hover:bg-zinc-200 transition-colors rounded-xl font-mono font-bold text-xs uppercase tracking-wider mt-3 cursor-pointer"
               >
                 Provision Identity Node
               </button>
@@ -517,6 +776,11 @@ export default function Home() {
                 onClick={() => {
                   setAuthMode('login');
                   setAuthError(null);
+                  if (faceIntervalRef.current) clearInterval(faceIntervalRef.current);
+                  if (videoRef.current && videoRef.current.srcObject) {
+                    (videoRef.current.srcObject as MediaStream).getTracks().forEach(t => t.stop());
+                  }
+                  setIsRegFaceActive(false);
                 }} 
                 className="text-[10px] text-zinc-500 hover:text-zinc-400 font-mono tracking-wide underline text-center mt-2 cursor-pointer bg-transparent border-0 outline-none"
               >
@@ -537,7 +801,6 @@ export default function Home() {
       onDoubleClick={handleWakeGesture} 
       className="h-[100dvh] w-screen bg-black select-none relative overflow-hidden overscroll-none fixed inset-0"
     >
-      {/* Dynamic Top Core Identity Tracker & Lock Assets centered header overlay */}
       <div className="absolute top-8 inset-x-0 mx-auto z-50 max-w-xl flex items-center justify-between drop-shadow-[0_2px_8px_rgba(0,0,0,1)] bg-zinc-950/40 backdrop-blur-md border border-zinc-900/80 px-5 py-3 rounded-2xl pointer-events-auto">
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-full bg-zinc-900 border border-zinc-800 flex items-center justify-center font-mono text-sm font-bold text-zinc-400">
@@ -561,12 +824,10 @@ export default function Home() {
         </button>
       </div>
 
-      {/* Stealth black sleep engine container layer */}
       {sleeping && (
         <div className="fixed inset-0 bg-black z-50 cursor-none transition-opacity duration-1000 pointer-events-auto" />
       )}
 
-      {/* ── BACKGROUND MIRROR ENGINE LAYER ── */}
       <motion.div 
         className="absolute inset-0 z-0 w-full h-full"
         animate={{
@@ -586,7 +847,6 @@ export default function Home() {
         )}
       </motion.div>
 
-      {/* ── USER INTERFACE DASHBOARD FOREGROUND OVERLAY ── */}
       <motion.div
         ref={dashboardContainerRef}
         onScroll={handleDashboardScroll}
@@ -606,7 +866,6 @@ export default function Home() {
             <span>▼ SWIPE DOWN TO RETURN</span>
           </div>
 
-          {/* Header */}
           <div className="mb-6 flex flex-col items-center text-center gap-1 drop-shadow-[0_4px_12px_rgba(0,0,0,0.95)]">
             <h1 className="text-5xl font-extrabold tracking-tight bg-gradient-to-r from-white via-zinc-200 to-zinc-400 bg-clip-text text-transparent">
               Reflect AI
@@ -620,7 +879,6 @@ export default function Home() {
             <AIOrb />
           </div>
 
-          {/* Grid Layout Cards Node Component Map */}
           <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3 mt-4">
             <ClockCard />
             <WeatherCard />
@@ -661,7 +919,6 @@ export default function Home() {
             </GlassCard>
           </div>
 
-          {/* Bottom aligned center controls with contextual layout arrow */}
           <div className="mt-12 flex flex-col items-center justify-center min-h-[60px] relative">
             <AnimatePresence>
               {showScrollTopBtn ? (
@@ -691,12 +948,10 @@ export default function Home() {
         </div>
       </motion.div>
 
-      {/* ── MODAL COMPONENT WINDOW CONTEXT PLACEMENT AREA (STUDENTS EXCLUSIVE) ── */}
       {showRegisterModal && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 overscroll-none">
           <div className="bg-zinc-950 border border-zinc-800 rounded-2xl w-full max-w-sm p-6 min-h-[280px] flex flex-col justify-center shadow-2xl">
             
-            {/* STEP 1: FORM */}
             {regStep === "form" && (
               <div className="space-y-4">
                 <div>
@@ -748,7 +1003,6 @@ export default function Home() {
               </div>
             )}
 
-            {/* STEP 2: SCANNING PROGRESS */}
             {regStep === "scanning" && (
               <div className="text-center space-y-4 py-6">
                 <div className="relative mx-auto w-16 h-16 flex items-center justify-center bg-zinc-900 rounded-full border border-zinc-800">
@@ -766,7 +1020,6 @@ export default function Home() {
               </div>
             )}
 
-            {/* STEP 3: SUCCESS */}
             {regStep === "success" && (
               <div className="text-center space-y-4 py-6 animate-fadeIn">
                 <div className="mx-auto w-16 h-16 flex items-center justify-center bg-emerald-950/50 border border-emerald-500 rounded-full text-emerald-400 text-3xl">
