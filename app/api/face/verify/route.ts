@@ -2,6 +2,7 @@
 import { NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 
+// Step 9: Lightweight comparison calculator directly measuring vector arrays
 function getEuclideanDistance(arr1: number[], arr2: number[]): number {
   if (arr1.length !== arr2.length) return 1.0;
   return Math.sqrt(

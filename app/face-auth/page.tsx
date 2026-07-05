@@ -15,9 +15,13 @@ export default function FaceAuthPage() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [pendingUser, setPendingUser] = useState<any>(null);
 
+  // Core orchestration refs to prevent race conditions and tracking states across intervals
+  const isVerifying = useRef(false);
+  const faceStableTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const isFaceStable = useRef(false);
+
   // 1. Authenticate 2FA Handshake state & Load Models on mount
   useEffect(() => {
-    // Read the pending 1st Factor session
     const storedPending = localStorage.getItem("pending_2fa_user");
     if (!storedPending) {
       setAuthError("No pending authentication session found. Returning to Stage 1 gate...");
@@ -40,7 +44,7 @@ export default function FaceAuthPage() {
         setStatus("Loading Neural Networks...");
         const MODEL_URL = "/models";
 
-        // Load specific tiny models chosen in Step 2
+        // Load specific tiny models chosen for speed and efficiency
         await Promise.all([
           faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
           faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
@@ -59,16 +63,17 @@ export default function FaceAuthPage() {
 
     return () => {
       stopVideo();
+      if (faceStableTimeoutRef.current) clearTimeout(faceStableTimeoutRef.current);
     };
   }, []);
 
-  // 2. Control Webcam Stream Lifecycle
+  // 2. Control Webcam Stream Lifecycle (Step 5: Lowered camera resolution for high performance)
   const startVideo = () => {
     navigator.mediaDevices
       .getUserMedia({ 
         video: { 
-          width: 640, 
-          height: 480, 
+          width: 320, 
+          height: 240, 
           facingMode: "user" 
         } 
       })
@@ -93,6 +98,74 @@ export default function FaceAuthPage() {
     }
   };
 
+  // Dedicated single matrix processing block (Step 6 & 10)
+  const verifyFaceBiometrics = async (userId: string) => {
+    if (!videoRef.current || isVerifying.current) return;
+    
+    isVerifying.current = true;
+    setStatus("Generating face matrix descriptor...");
+
+    try {
+      // Step 6: Generate descriptor exactly ONCE after stabilization is complete
+      const detectionWithDescriptor = await faceapi
+        .detectSingleFace(
+          videoRef.current, 
+          new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.6 })
+        )
+        .withFaceLandmarks()
+        .withFaceDescriptor();
+
+      if (!detectionWithDescriptor) {
+        setStatus("Lost face target during extraction. Retrying...");
+        isVerifying.current = false;
+        isFaceStable.current = false;
+        return;
+      }
+
+      setStatus("Validating 2FA token with secure vault...");
+
+      // Step 10: Setup a strict 3-second backend verification timeout
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 3000);
+
+      const res = await fetch(`${API_BASE_URL}/api/face/verify`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
+        body: JSON.stringify({ 
+          descriptor: Array.from(detectionWithDescriptor.descriptor),
+          userId: userId
+        }),
+      });
+      
+      clearTimeout(timeoutId);
+      const data = await res.json();
+      
+      if (data.success) {
+        setStatus("2FA Success! Syncing session profile...");
+        stopVideo(); // Step 8: Kill camera stream lines instantly to free memory
+        
+        localStorage.removeItem("pending_2fa_user");
+        localStorage.setItem("reflect_user_session", JSON.stringify(pendingUser));
+        
+        router.push('/'); 
+      } else {
+        setStatus("Biometric mismatch. Keep face steady to retry...");
+        isVerifying.current = false;
+        isFaceStable.current = false;
+      }
+    } catch (err: any) {
+      if (err.name === 'AbortError') {
+        setStatus("Verification timeout. Re-indexing canvas...");
+      } else {
+        console.error("Backend transmission matrix error:", err);
+        setStatus("Network error. Retrying framework sync...");
+      }
+      isVerifying.current = false;
+      isFaceStable.current = false;
+    }
+  };
+
   // 3. Periodic Face Detection Loop
   const handleVideoPlay = () => {
     if (!videoRef.current || !canvasRef.current) return;
@@ -104,69 +177,53 @@ export default function FaceAuthPage() {
     
     faceapi.matchDimensions(canvasRef.current, displaySize);
 
+    // Step 3: Lowered detection loop check down to a steady 500ms intervals
     const intervalId = setInterval(async () => {
-      if (!videoRef.current) return;
+      // Step 2: Skip reading if a network verification payload is already processing
+      if (!videoRef.current || isVerifying.current) return; 
 
-      // Detect face using the configured TinyFaceDetector options
-      const detections = await faceapi
-        .detectAllFaces(videoRef.current, new faceapi.TinyFaceDetectorOptions())
-        .withFaceLandmarks()
-        .withFaceDescriptors();
+      // Step 4: Run rapid lightweight checks using 224 input boundaries
+      const detections = await faceapi.detectAllFaces(
+        videoRef.current, 
+        new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.6 })
+      );
 
-      const resizedDetections = faceapi.resizeResults(detections, displaySize);
-
-      // Clear layout and re-draw boxes/points safely over stream
+      // Step 7: Drawing complex landmarks has been removed to conserve processing loops. 
+      // Only the structural bounding tracking container is preserved.
       const canvas = canvasRef.current;
       if (canvas) {
         const ctx = canvas.getContext("2d");
-        if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
-        
-        // Render features (box indicators and landmark structures)
-        faceapi.draw.drawDetections(canvas, resizedDetections);
-        faceapi.draw.drawFaceLandmarks(canvas, resizedDetections);
+        if (ctx) {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          const resizedDetections = faceapi.resizeResults(detections, displaySize);
+          faceapi.draw.drawDetections(canvas, resizedDetections);
+        }
       }
 
-      if (detections.length > 0) {
-        setStatus("Face Vector Acquired. Validating 2FA token...");
-        
-        // Extract descriptor floating matrix
-        const faceDescriptor = detections[0].descriptor;
-        
-        try {
-          // Send face data ALONG with the target user ID to prevent spoofing other accounts
-          const res = await fetch(`${API_BASE_URL}/api/face/verify`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ 
-              descriptor: Array.from(faceDescriptor),
-              userId: pendingUser?.id || pendingUser?._id
-            }),
-          });
+      const targetId = pendingUser?.id || pendingUser?._id;
+
+      if (detections.length > 0 && targetId) {
+        // Step 1: Enforce a 1-second visual stability window
+        if (!isFaceStable.current) {
+          isFaceStable.current = true;
+          setStatus("Face targeted. Stand still for 1s...");
           
-          const data = await res.json();
+          if (faceStableTimeoutRef.current) clearTimeout(faceStableTimeoutRef.current);
           
-          if (data.success) {
-            setStatus("2FA Success! Syncing session profile...");
-            clearInterval(intervalId);
-            stopVideo();
-            
-            // 1. Clear out intermediate memory
-            localStorage.removeItem("pending_2fa_user");
-            // 2. Commit full authorization token context so home page unlocks
-            localStorage.setItem("reflect_user_session", JSON.stringify(pendingUser));
-            
-            // 3. Boot system to core panel
-            router.push('/'); 
-          } else {
-            setStatus("Biometric mismatch for this user. Retrying...");
-          }
-        } catch (err) {
-          console.error("Connection matrix error with authentication backend:", err);
+          faceStableTimeoutRef.current = setTimeout(() => {
+            verifyFaceBiometrics(targetId);
+          }, 1000);
         }
       } else {
-        setStatus(`Awaiting verification for: ${pendingUser?.name || "Operator"}...`);
+        // Wipe tracking references if subject breaks alignment
+        if (faceStableTimeoutRef.current) {
+          clearTimeout(faceStableTimeoutRef.current);
+          faceStableTimeoutRef.current = null;
+        }
+        isFaceStable.current = false;
+        setStatus(`Awaiting validation target: ${pendingUser?.name || "Operator"}...`);
       }
-    }, 250); // Poll every 250ms
+    }, 500);
 
     return () => clearInterval(intervalId);
   };
@@ -185,7 +242,7 @@ export default function FaceAuthPage() {
           <h1 className="text-2xl font-black tracking-tight bg-gradient-to-b from-white to-zinc-500 bg-clip-text text-transparent uppercase font-mono mt-1">
             Face Recognition Gate
           </h1>
-          <p className="text-zinc-600 text-[10px] tracking-[0.2em] font-mono uppercase">
+          <p className="text-zinc-600 text-[10px] tracking-[0.2em] font-mono uppercase min-h-[15px]">
             {status}
           </p>
         </div>
@@ -197,7 +254,7 @@ export default function FaceAuthPage() {
           </div>
         )}
 
-        {/* Video Canvas Capture Core Sandbox */}
+        {/* Video Sandbox Frame */}
         <div className="relative w-full aspect-video bg-zinc-900 border border-zinc-800 rounded-2xl overflow-hidden shadow-inner flex items-center justify-center">
           {isLoading && (
             <div className="absolute z-20 flex flex-col items-center gap-2">
@@ -220,14 +277,14 @@ export default function FaceAuthPage() {
           />
         </div>
 
-        {/* Show profile details being expected by scanner */}
+        {/* User Identity Focus */}
         {pendingUser && (
           <p className="text-[10px] font-mono text-zinc-500">
             Target User: <span className="text-zinc-300 font-bold uppercase">{pendingUser.name}</span>
           </p>
         )}
 
-        {/* Return Button */}
+        {/* Emergency Abort Sequence */}
         <button
           onClick={() => {
             stopVideo();
