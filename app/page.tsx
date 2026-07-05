@@ -69,9 +69,12 @@ export default function Home() {
   // ── RE-TRIGGERABLE GLOBAL FULLSCREEN FORCE (FIXED FOR IPAD) ──
   useEffect(() => {
     const forceFullscreen = () => {
+      // Check if device is an iOS/iPadOS device
       const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || 
                     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
       
+      // iPadOS WebKit security blocks software keyboards during programmatically triggered fullscreen loops.
+      // We explicitly return out to protect input initialization.
       if (isIOS) return;
 
       const docElm = document.documentElement;
@@ -102,6 +105,7 @@ export default function Home() {
     const container = dashboardContainerRef.current;
     if (!container) return;
     
+    // Show arrow button when near or at the bottom layout threshold
     const isNearBottom = container.scrollHeight - container.scrollTop <= container.clientHeight + 100;
     setShowScrollTopBtn(isNearBottom && container.scrollTop > 200);
   };
@@ -166,6 +170,7 @@ export default function Home() {
         const container = dashboardContainerRef.current;
         if (!container) return;
 
+        // Only allow navigation back to mirror if we manually swipe up at the dead top
         if (container.scrollTop === 0 && e.deltaY < -30) {
           setViewState('mirror');
           resetTimer();
@@ -532,8 +537,8 @@ export default function Home() {
       onDoubleClick={handleWakeGesture} 
       className="h-[100dvh] w-screen bg-black select-none relative overflow-hidden overscroll-none fixed inset-0"
     >
-      {/* Top Core Identity Tracker Center Header Overlay */}
-      <div className="absolute top-6 inset-x-4 mx-auto z-50 max-w-xl flex items-center justify-between drop-shadow-[0_2px_8px_rgba(0,0,0,1)] bg-zinc-950/40 backdrop-blur-md border border-zinc-900/80 px-5 py-3 rounded-2xl pointer-events-auto">
+      {/* Dynamic Top Core Identity Tracker & Lock Assets centered header overlay */}
+      <div className="absolute top-8 inset-x-0 mx-auto z-50 max-w-xl flex items-center justify-between drop-shadow-[0_2px_8px_rgba(0,0,0,1)] bg-zinc-950/40 backdrop-blur-md border border-zinc-900/80 px-5 py-3 rounded-2xl pointer-events-auto">
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-full bg-zinc-900 border border-zinc-800 flex items-center justify-center font-mono text-sm font-bold text-zinc-400">
             {user.name?.charAt(0).toUpperCase()}
@@ -585,40 +590,38 @@ export default function Home() {
       <motion.div
         ref={dashboardContainerRef}
         onScroll={handleDashboardScroll}
-        className="absolute inset-0 z-10 w-full h-full bg-black/40 backdrop-blur-md p-4 md:p-6 lg:p-8 overflow-y-auto overscroll-contain flex flex-col"
+        className="absolute inset-0 z-10 w-full h-full bg-black/40 backdrop-blur-md p-8 overflow-y-auto overscroll-contain"
         initial={{ y: "100%" }}
         animate={{
           y: viewState === 'dashboard' ? "0%" : "100%"
         }}
         transition={transitionConfig}
       >
-        {/* Fixed Padding Container Wrapper to enforce Full Sizing Stretch */}
-        <div className="w-full max-w-7xl mx-auto flex-1 flex flex-col pt-24 pb-6 min-h-0">
+        <div className="max-w-7xl mx-auto min-h-full flex flex-col justify-center pt-28 pb-16">
           
           <div 
             onClick={() => setViewState('mirror')}
-            className="cursor-pointer mx-auto mb-2 text-zinc-500 hover:text-zinc-300 text-xs font-mono flex flex-col items-center py-1 shrink-0"
+            className="cursor-pointer mx-auto mb-4 text-zinc-500 hover:text-zinc-300 text-xs font-mono flex flex-col items-center py-2"
           >
             <span>▼ SWIPE DOWN TO RETURN</span>
           </div>
 
-          {/* Core App Headers */}
-          <div className="mb-4 flex flex-col items-center text-center gap-0.5 drop-shadow-[0_4px_12px_rgba(0,0,0,0.95)] shrink-0">
-            <h1 className="text-4xl font-extrabold tracking-tight bg-gradient-to-r from-white via-zinc-200 to-zinc-400 bg-clip-text text-transparent">
+          {/* Header */}
+          <div className="mb-6 flex flex-col items-center text-center gap-1 drop-shadow-[0_4px_12px_rgba(0,0,0,0.95)]">
+            <h1 className="text-5xl font-extrabold tracking-tight bg-gradient-to-r from-white via-zinc-200 to-zinc-400 bg-clip-text text-transparent">
               Reflect AI
             </h1>
-            <p className="text-[10px] font-mono uppercase tracking-[0.3em] text-zinc-400">
+            <p className="text-xs font-mono uppercase tracking-[0.3em] text-zinc-400">
               Intelligent Mirror Core Systems OS
             </p>
           </div>
 
-          {/* Central AI Orb Controller Layout Frame */}
-          <div className="mb-4 flex justify-center items-center drop-shadow-[0_4px_20px_rgba(0,0,0,0.9)] shrink-0">
+          <div className="mb-6 flex justify-center items-center drop-shadow-[0_4px_20px_rgba(0,0,0,0.9)]">
             <AIOrb />
           </div>
 
-          {/* Grid Layout Cards Node Component Map - Force True Scale Stretch Layout */}
-          <div className="grid gap-4 md:gap-5 grid-cols-1 md:grid-cols-2 xl:grid-cols-3 flex-1 items-stretch min-h-0">
+          {/* Grid Layout Cards Node Component Map */}
+          <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3 mt-4">
             <ClockCard />
             <WeatherCard />
             <HealthCard />
@@ -639,9 +642,9 @@ export default function Home() {
 
             <GlassCard
               onClick={() => setViewState('mirror')}
-              className="cursor-pointer group hover:border-zinc-500/30 transition-all duration-300 flex flex-col justify-between p-5"
+              className="cursor-pointer group hover:border-zinc-500/30 transition-all duration-300 flex flex-col justify-between"
             >
-              <div className="flex items-center gap-2 mb-2">
+              <div className="flex items-center gap-2 mb-4">
                 <span className="text-xl">🪞</span>
                 <h2 className="text-xs font-medium tracking-wide text-zinc-400 uppercase">
                   System Mode
@@ -658,8 +661,8 @@ export default function Home() {
             </GlassCard>
           </div>
 
-          {/* Bottom navigation utilities trigger layout layer */}
-          <div className="mt-6 flex flex-col items-center justify-center min-h-[40px] shrink-0">
+          {/* Bottom aligned center controls with contextual layout arrow */}
+          <div className="mt-12 flex flex-col items-center justify-center min-h-[60px] relative">
             <AnimatePresence>
               {showScrollTopBtn ? (
                 <motion.button
@@ -667,7 +670,7 @@ export default function Home() {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: 10 }}
                   onClick={scrollToTop}
-                  className="px-6 py-2.5 bg-zinc-900/90 border border-zinc-800 text-zinc-200 rounded-full font-mono text-xs flex items-center gap-2 hover:bg-zinc-800 transition-colors shadow-lg active:scale-95 cursor-pointer"
+                  className="px-6 py-3 bg-zinc-900/90 border border-zinc-800 text-zinc-200 rounded-full font-mono text-xs flex items-center gap-2 hover:bg-zinc-800 transition-colors shadow-lg active:scale-95 cursor-pointer"
                 >
                   <span>▲</span> SCROLL TO TOP
                 </motion.button>
@@ -677,7 +680,7 @@ export default function Home() {
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
                   onClick={() => setViewState('mirror')}
-                  className="cursor-pointer text-zinc-600 hover:text-zinc-400 text-xs font-mono flex flex-col items-center py-1"
+                  className="cursor-pointer text-zinc-600 hover:text-zinc-400 text-xs font-mono flex flex-col items-center py-2"
                 >
                   <span>🪞 MIRROR ENGAGED</span>
                 </motion.div>
