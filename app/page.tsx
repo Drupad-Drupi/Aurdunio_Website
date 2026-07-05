@@ -313,7 +313,8 @@ export default function Home() {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ 
               descriptor: Array.from(faceDescriptor),
-              userId: pendingUser?.id || pendingUser?._id 
+              // FIX Applied: Correctly map finger_id from database payload to verify route handler tracking indices
+              userId: pendingUser?.finger_id || pendingUser?.id || pendingUser?._id 
             }),
           });
           const data = await res.json();
@@ -342,7 +343,7 @@ export default function Home() {
     }, 300);
   };
 
-  // ── NEW: ENROLLMENT FACE SCAN TRACKING LOOP ──
+  // ── ENROLLMENT FACE SCAN TRACKING LOOP ──
   const startRegistrationFaceTracking = () => {
     setIsRegFaceActive(true);
     setFaceStatus("Mapping Node Geometry Matrix...");
@@ -491,7 +492,7 @@ export default function Home() {
           email: regEmail,
           role: regRole,
           password: regPassword,
-          faceDescriptor: regFaceDescriptor, // Passing the face model floating-point array
+          faceDescriptor: regFaceDescriptor,
         }),
       });
       const data = await res.json();
