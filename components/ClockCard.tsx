@@ -54,8 +54,10 @@ export default function ClockCard() {
     return () => clearInterval(timer);
   }, []);
 
-  // Fetch with Real-Time channel subscriptions
+  // Hybrid Real-Time & Background Sync Engine for Mobile/iPad Stability
   useEffect(() => {
+    let isMounted = true;
+
     async function loadSchedules() {
       try {
         const { data, error } = await supabase
@@ -63,7 +65,7 @@ export default function ClockCard() {
           .select("*");
 
         if (error) throw error;
-        setSchedules(data || []);
+        if (isMounted) setSchedules(data || []);
       } catch (err) {
         console.error("Error executing schedules fetch:", err);
       }
@@ -71,7 +73,7 @@ export default function ClockCard() {
 
     loadSchedules();
 
-    // Listen to changes in real-time from the 'schedules' table
+    // Strategy A: Instant WebSockets for Desktop/Active states
     const channel = supabase
       .channel("schedule_updates")
       .on(
@@ -82,13 +84,20 @@ export default function ClockCard() {
           table: "schedules",
         },
         () => {
-          loadSchedules(); // Live re-fetch automatically when added
+          loadSchedules();
         }
       )
       .subscribe();
 
+    // Strategy B: Passive 3-Second Fallback Interval Loop for iOS/Safari Mobile Sleep Rules
+    const mobileSyncFallback = setInterval(() => {
+      loadSchedules();
+    }, 3000);
+
     return () => {
+      isMounted = false;
       supabase.removeChannel(channel);
+      clearInterval(mobileSyncFallback);
     };
   }, []);
 
@@ -141,7 +150,7 @@ export default function ClockCard() {
 
   if (!mounted) {
     return (
-      <GlassCard className="min-h-[480px] flex flex-col justify-center items-center">
+      <GlassCard className="h-full flex flex-col justify-center items-center">
         <div className="animate-pulse flex flex-col items-center gap-2">
           <span className="h-2 w-2 rounded-full bg-cyan-400 animate-ping" />
           <p className="text-sm font-mono text-zinc-400 tracking-widest uppercase font-bold">Initializing Matrix...</p>
@@ -175,13 +184,13 @@ export default function ClockCard() {
   const todaySchedules = schedules.filter((s: any) => s.schedule_date === todayString);
 
   return (
-    <GlassCard className="flex flex-col justify-between min-h-[480px] select-none">
+    <GlassCard className="flex flex-col justify-between h-full max-h-full overflow-hidden select-none p-5">
       <div>
         <div className="flex justify-between items-center mb-4">
           <h2 className="text-sm font-mono uppercase tracking-[0.2em] text-zinc-400 font-bold">Chronos Core Sync</h2>
           <button
             onClick={toggleFormat}
-            className="text-xs font-mono tracking-wider px-3 py-1.5 rounded-md border border-white/[0.08] bg-white/[0.03] text-zinc-300 hover:text-white"
+            className="text-xs font-mono tracking-wider px-3 py-1.5 rounded-md border border-white/[0.08] bg-white/[0.03] text-zinc-300 hover:text-white transition-all"
           >
             SYSTEM FORMAT: <span className="text-cyan-400 font-black">{is24Hour ? "24H" : "12H"}</span>
           </button>
@@ -195,8 +204,8 @@ export default function ClockCard() {
         </div>
       </div>
 
-      <div className="mt-5 pt-5 border-t border-white/[0.06] touch-pan-y" onTouchStart={handleTouchStart} onTouchMove={handleTouchMove} onTouchEnd={handleTouchEnd}>
-        <div className="flex justify-between items-center mb-4">
+      <div className="mt-4 pt-4 border-t border-white/[0.06] touch-pan-y" onTouchStart={handleTouchStart} onTouchMove={handleTouchMove} onTouchEnd={handleTouchEnd}>
+        <div className="flex justify-between items-center mb-3">
           <span className="text-base font-bold text-zinc-100">
             {monthNames[currentMonth].toUpperCase()} <span className="text-zinc-400 font-mono font-light text-sm ml-1">{currentYear}</span>
           </span>
@@ -230,7 +239,7 @@ export default function ClockCard() {
                 <div
                   className={`w-8 h-8 flex items-center justify-center rounded-lg mx-auto text-xs font-bold transition-all
                     ${isToday 
-                      ? "bg-cyan-500/20 text-cyan-400 font-black ring-1 ring-cyan-400" 
+                      ? "bg-cyan-500/20 text-cyan-400 font-black ring-1 ring-cyan-400 shadow-[0_0_10px_rgba(34,211,238,0.3)]" 
                       : holidayName 
                       ? "bg-rose-500/20 text-rose-400 font-black"
                       : "text-zinc-300 hover:bg-white/[0.06]"
@@ -259,20 +268,22 @@ export default function ClockCard() {
         </div>
       </div>
 
-      <div className="mt-6 border-t border-white/10 pt-4">
-        <h3 className="font-semibold mb-2">Today's Schedule</h3>
-        {todaySchedules.length === 0 ? (
-          <p className="text-zinc-400 text-sm">No schedules today</p>
-        ) : (
-          <div className="space-y-1.5 max-h-24 overflow-y-auto pr-1 scrollbar-thin">
-            {todaySchedules.map((item: any) => (
-              <div key={item.id} className="flex justify-between text-sm py-1 border-b border-white/[0.02]">
-                <span className="text-zinc-300 truncate max-w-[190px]">{item.title}</span>
-                <span className="text-cyan-400 font-mono font-medium">{item.schedule_time}</span>
-              </div>
-            ))}
-          </div>
-        )}
+      <div className="mt-4 border-t border-white/10 pt-4 flex-1 flex flex-col min-h-0">
+        <h3 className="font-semibold text-sm mb-2 shrink-0">Today's Schedule</h3>
+        <div className="overflow-y-auto flex-1 pr-1 scrollbar-none min-h-0">
+          {todaySchedules.length === 0 ? (
+            <p className="text-zinc-500 text-xs italic font-mono">No actions assigned for today</p>
+          ) : (
+            <div className="space-y-1.5">
+              {todaySchedules.map((item: any) => (
+                <div key={item.id} className="flex justify-between items-center text-xs py-1.5 border-b border-white/[0.03] last:border-0">
+                  <span className="text-zinc-300 truncate max-w-[170px] font-mono">{item.title}</span>
+                  <span className="text-cyan-400 font-mono font-bold tracking-wider shrink-0 ml-2">{item.schedule_time}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </GlassCard>
   );
