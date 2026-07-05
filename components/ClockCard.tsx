@@ -2,7 +2,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { createClient } from "@supabase/supabase-js";
 import GlassCard from "./GlassCard";
+
+// Initialize Frontend Supabase Client securely with client environment bindings
+const supabase = createClient(
+  process.env.NEXT_PUBLIC_SUPABASE_URL!,
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+);
 
 // Comprehensive Indian Government Gazetted Holiday Registry (2026 Reference Schedule)
 const INDIAN_HOLIDAYS: Record<string, string> = {
@@ -38,6 +45,9 @@ export default function ClockCard() {
   const [touchStart, setTouchStart] = useState<number | null>(null);
   const [touchEnd, setTouchEnd] = useState<number | null>(null);
 
+  // Real-time backend database persistence array state placeholder
+  const [schedules, setSchedules] = useState<any[]>([]);
+
   useEffect(() => {
     setMounted(true);
     
@@ -51,6 +61,44 @@ export default function ClockCard() {
     }
 
     return () => clearInterval(timer);
+  }, []);
+
+  // Fetch live schedules dataset with automated background real-time synchronization listeners
+  useEffect(() => {
+    async function loadSchedules() {
+      try {
+        const { data, error } = await supabase
+          .from("schedules")
+          .select("*");
+
+        if (error) throw error;
+        setSchedules(data || []);
+      } catch (err) {
+        console.error("Error executing frontend Supabase schedules fetch:", err);
+      }
+    }
+
+    loadSchedules();
+
+    // Attach immediate postgreSQL mutation channel streaming listener for real-time updates
+    const channel = supabase
+      .channel("schedule_updates")
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "schedules",
+        },
+        () => {
+          loadSchedules();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
   }, []);
 
   // Format Toggle Controller
@@ -95,22 +143,20 @@ export default function ClockCard() {
   const handleTouchEnd = () => {
     if (!touchStart || !touchEnd) return;
     const distance = touchStart - touchEnd;
-    const isSignificantSwipe = Math.abs(distance) > 50; // Minimum threshold px
+    const isSignificantSwipe = Math.abs(distance) > 50;
 
     if (isSignificantSwipe) {
       if (distance > 0) handleNextMonth(); // Swiped Left -> Ahead
       if (distance < 0) handlePrevMonth(); // Swiped Right -> Back
     }
     
-    // Clean memory registries
     setTouchStart(null);
     setTouchEnd(null);
   };
 
-  // Prevent compilation hydration mismatches across server/client lines
   if (!mounted) {
     return (
-      <GlassCard className="min-h-[460px] flex flex-col justify-center items-center">
+      <GlassCard className="min-h-[480px] flex flex-col justify-center items-center">
         <div className="animate-pulse flex flex-col items-center gap-2">
           <span className="h-2 w-2 rounded-full bg-cyan-400 animate-ping" />
           <p className="text-sm font-mono text-zinc-400 tracking-widest uppercase font-bold">Initializing Chronos Matrix...</p>
@@ -119,7 +165,6 @@ export default function ClockCard() {
     );
   }
 
-  // --- Chronos Clock Formatter Logic ---
   const formatTime = () => {
     if (is24Hour) {
       return time.toLocaleTimeString("en-US", { hour12: false });
@@ -127,7 +172,6 @@ export default function ClockCard() {
     return time.toLocaleTimeString("en-US", { hour12: true });
   };
 
-  // --- Calendar Generator Computations ---
   const monthNames = [
     "January", "February", "March", "April", "May", "June",
     "July", "August", "September", "October", "November", "December"
@@ -138,23 +182,23 @@ export default function ClockCard() {
   const totalDaysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
 
   const calendarDays = [];
-  // Build padding cells for preceding month spaces
   for (let i = 0; i < firstDayIndex; i++) {
     calendarDays.push(null);
   }
-  // Populate current active day units
   for (let d = 1; d <= totalDaysInMonth; d++) {
     calendarDays.push(d);
   }
 
-  // Live Current Match Checkers
   const today = new Date();
   const isCurrentMonthView = today.getFullYear() === currentYear && today.getMonth() === currentMonth;
 
+  const todayString = new Date().toISOString().split("T")[0];
+  const todaySchedules = schedules.filter(
+    (s: any) => s.schedule_date === todayString
+  );
+
   return (
     <GlassCard className="flex flex-col justify-between min-h-[480px] select-none">
-      
-      {/* Top Section: System Header, Engine Clock, Configuration Control */}
       <div>
         <div className="flex justify-between items-center mb-4">
           <div className="flex items-center gap-2">
@@ -162,7 +206,6 @@ export default function ClockCard() {
               Chronos Core Sync
             </h2>
           </div>
-          {/* 12H/24H Hardware Toggle Switch Button */}
           <button
             onClick={toggleFormat}
             className="text-xs font-mono tracking-wider px-3 py-1.5 rounded-md border border-white/[0.08] bg-white/[0.03] text-zinc-300 hover:text-white hover:bg-white/[0.08] active:scale-95 transition-all font-semibold"
@@ -171,7 +214,6 @@ export default function ClockCard() {
           </button>
         </div>
 
-        {/* Dynamic Numerical Time Engine Output Display */}
         <div className="mb-2">
           <p className="text-5xl font-black tracking-tight font-mono text-white drop-shadow-[0_0_20px_rgba(255,255,255,0.08)]">
             {formatTime()}
@@ -182,14 +224,12 @@ export default function ClockCard() {
         </div>
       </div>
 
-      {/* Embedded High-Fidelity Monthly Interactive Grid Interface */}
       <div 
         className="mt-5 pt-5 border-t border-white/[0.06] touch-pan-y"
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
       >
-        {/* Navigation Deck Layer */}
         <div className="flex justify-between items-center mb-4">
           <span className="text-base font-bold tracking-wide text-zinc-100">
             {monthNames[currentMonth].toUpperCase()} <span className="text-zinc-400 font-mono font-light text-sm ml-1">{currentYear}</span>
@@ -212,7 +252,6 @@ export default function ClockCard() {
           </div>
         </div>
 
-        {/* Calendar Day Labels Grid Headers */}
         <div className="grid grid-cols-7 text-center mb-2">
           {dayNamesShort.map((day, idx) => (
             <span key={idx} className="text-xs font-mono uppercase tracking-widest font-black text-zinc-500">
@@ -221,20 +260,21 @@ export default function ClockCard() {
           ))}
         </div>
 
-        {/* Days Cellular Structure Matrix */}
         <div className="grid grid-cols-7 gap-1.5 text-center font-mono text-sm">
           {calendarDays.map((day, index) => {
             if (day === null) {
               return <div key={`empty-${index}`} className="p-2" />;
             }
 
-            // String keys for cross-referencing holiday matches
             const mm = String(currentMonth + 1).padStart(2, "0");
             const dd = String(day).padStart(2, "0");
             const holidayKey = `${mm}-${dd}`;
             const holidayName = INDIAN_HOLIDAYS[holidayKey];
 
             const isToday = isCurrentMonthView && today.getDate() === day;
+
+            const currentDate = `${currentYear}-${String(currentMonth + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+            const daySchedules = schedules.filter((s: any) => s.schedule_date === currentDate);
 
             return (
               <div key={`day-${day}`} className="relative group p-0.5">
@@ -252,7 +292,13 @@ export default function ClockCard() {
                   {day}
                 </div>
 
-                {/* Holiday Overlay Tooltip Popup Anchor */}
+                {/* Cyan dot indicator added dynamically */}
+                {daySchedules.length > 0 && (
+                  <div className="absolute bottom-0 left-1/2 -translate-x-1/2 pointer-events-none">
+                    <div className="w-1.5 h-1.5 rounded-full bg-cyan-400 shadow-[0_0_6px_rgba(34,211,238,0.6)] animate-pulse" />
+                  </div>
+                )}
+
                 {holidayName && (
                   <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2.5 hidden group-hover:block z-50 w-max max-w-[200px]">
                     <div className="bg-zinc-950/95 text-xs border border-rose-500/40 text-rose-200 font-sans px-3 py-2 rounded-lg shadow-2xl backdrop-blur-md">
@@ -261,7 +307,6 @@ export default function ClockCard() {
                       </div>
                       {holidayName}
                     </div>
-                    {/* Tooltip caret down anchor pointing layout decoration */}
                     <div className="w-2 h-2 bg-zinc-950 border-r border-b border-rose-500/40 rotate-45 mx-auto -mt-1" />
                   </div>
                 )}
@@ -269,6 +314,31 @@ export default function ClockCard() {
             );
           })}
         </div>
+      </div>
+
+      {/* Render Today's Schedules under the calendar */}
+      <div className="mt-6 border-t border-white/10 pt-4">
+        <h3 className="font-semibold mb-2">
+          Today's Schedule
+        </h3>
+
+        {todaySchedules.length === 0 ? (
+          <p className="text-zinc-400 text-sm">
+            No schedules today
+          </p>
+        ) : (
+          <div className="space-y-1.5 max-h-24 overflow-y-auto pr-1 scrollbar-thin">
+            {todaySchedules.map((item: any) => (
+              <div
+                key={item.id}
+                className="flex justify-between text-sm py-1 border-b border-white/[0.02] last:border-0"
+              >
+                <span className="text-zinc-300 truncate max-w-[190px]">{item.title}</span>
+                <span className="text-cyan-400 font-mono font-medium shrink-0">{item.schedule_time}</span>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
     </GlassCard>

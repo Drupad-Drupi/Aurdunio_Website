@@ -1,100 +1,149 @@
 // components/FaceStatusCard.tsx
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { createClient } from "@supabase/supabase-js";
 import GlassCard from "./GlassCard";
-import { API_BASE_URL } from "@/lib/config";
+
+// Initialize Frontend Supabase Client securely
+const supabase = createClient(
+  process.env.NEXT_PUBLIC_SUPABASE_URL!,
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+);
 
 export default function FaceStatusCard() {
-  const [isRecognized, setIsRecognized] = useState(false);
-  const [userName, setUserName] = useState("Guest");
+  const [title, setTitle] = useState("");
+  const [date, setDate] = useState("");
+  const [time, setTime] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
-  useEffect(() => {
-    async function fetchData() {
-      try {
-           const res = await fetch(
-            `${API_BASE_URL}/api/camera`
-          );
-
-        if (!res.ok) {
-          throw new Error(`HTTP ${res.status}`);
-        }
-
-        const data = await res.json();
-
-        // Map Flask boolean logic safely
-        setIsRecognized(data.faceDetected);
-        
-        setUserName(
-          data.faceDetected ? "Drupad" : "Guest"
-        );
-
-      } catch (error) {
-        console.error("Camera fetch failed:", error);
-
-        // Fallback baseline states on failure or disconnect
-        setIsRecognized(false);
-        setUserName("Guest");
-      }
+  const handleAddSchedule = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title || !date || !time) {
+      setStatusMessage({ type: "error", text: "Please provide all scheduling values." });
+      return;
     }
 
-    // Initial load execution on component mount
-    fetchData();
+    setIsSubmitting(true);
+    setStatusMessage(null);
 
-    // Setup real-time polling every 5 seconds
-    const interval = setInterval(fetchData, 5000);
+    try {
+      const { error } = await supabase.from("schedules").insert({
+        title,
+        schedule_date: date,
+        schedule_time: time,
+      });
 
-    // Clean up interval on component unmount to prevent memory leaks
-    return () => clearInterval(interval);
-  }, []);
+      if (error) throw error;
+
+      // Reset form variables
+      setTitle("");
+      setDate("");
+      setTime("");
+      setStatusMessage({ type: "success", text: "Schedule successfully posted to database!" });
+      
+      setTimeout(() => setStatusMessage(null), 3000);
+    } catch (err: any) {
+      console.error("Database submission error:", err);
+      setStatusMessage({ type: "error", text: err.message || "Failed to submit entry." });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   return (
-    <GlassCard>
-      {/* Component Header */}
-      <div className="flex items-center gap-2 mb-4">
-        <span className="text-xl">👤</span>
-        <h2 className="text-xs font-medium tracking-wide text-zinc-400 uppercase">
-          Biometric Status
-        </h2>
+    <GlassCard className="flex flex-col justify-between min-h-[480px] select-none">
+      <div>
+        {/* Identity Section Header */}
+        <div className="flex justify-between items-center mb-6">
+          <div>
+            <h2 className="text-sm font-mono uppercase tracking-[0.2em] text-zinc-400 font-bold">
+              Reflect AI
+            </h2>
+            <p className="text-xl font-black text-white mt-1 tracking-wide">
+              Schedule Maker
+            </p>
+          </div>
+          <span className="text-xl p-2 bg-cyan-500/10 rounded-xl border border-cyan-500/20 shadow-[0_0_15px_rgba(34,211,238,0.2)]">
+            ✍️
+          </span>
+        </div>
+
+        {/* Input Pipeline Control Form */}
+        <form onSubmit={handleAddSchedule} className="space-y-4">
+          {/* Title Field Input Block */}
+          <div>
+            <label className="block text-[11px] font-mono font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
+              Title
+            </label>
+            <input
+              type="text"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Enter schedule item..."
+              className="w-full bg-white/[0.02] border border-white/[0.08] focus:border-cyan-500/50 rounded-lg px-3 py-2 text-sm text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:ring-1 focus:ring-cyan-500/30 transition-all font-mono"
+            />
+          </div>
+
+          {/* Date Calendar Entry Field */}
+          <div>
+            <label className="block text-[11px] font-mono font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
+              Date
+            </label>
+            <input
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              className="w-full bg-white/[0.02] border border-white/[0.08] focus:border-cyan-500/50 rounded-lg px-3 py-2 text-sm text-zinc-200 focus:outline-none focus:ring-1 focus:ring-cyan-500/30 transition-all font-mono [color-scheme:dark]"
+            />
+          </div>
+
+          {/* Clock Time Target Field */}
+          <div>
+            <label className="block text-[11px] font-mono font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
+              Time
+            </label>
+            <input
+              type="time"
+              value={time}
+              onChange={(e) => setTime(e.target.value)}
+              className="w-full bg-white/[0.02] border border-white/[0.08] focus:border-cyan-500/50 rounded-lg px-3 py-2 text-sm text-zinc-200 focus:outline-none focus:ring-1 focus:ring-cyan-500/30 transition-all font-mono [color-scheme:dark]"
+            />
+          </div>
+
+          {/* Operation Status Messages Toast Block */}
+          {statusMessage && (
+            <div
+              className={`text-xs font-mono p-2.5 rounded-md border transition-all ${
+                statusMessage.type === "success"
+                  ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-400"
+                  : "bg-rose-500/10 border-rose-500/20 text-rose-400"
+              }`}
+            >
+              {statusMessage.type === "success" ? "✓ " : "⚠️ "}
+              {statusMessage.text}
+            </div>
+          )}
+
+          {/* Action Core Submission Button Trigger */}
+          <button
+            type="submit"
+            disabled={isSubmitting}
+            className="w-full mt-2 font-mono text-xs uppercase tracking-widest font-black py-3 rounded-lg border border-cyan-400/30 bg-cyan-400/10 text-cyan-400 hover:bg-cyan-400/20 hover:border-cyan-400/50 active:scale-[0.98] disabled:opacity-40 disabled:pointer-events-none transition-all shadow-[0_0_15px_rgba(34,211,238,0.05)]"
+          >
+            {isSubmitting ? "Syncing..." : "+ Add Schedule"}
+          </button>
+        </form>
       </div>
 
-      {/* Camera & Recognition Stack */}
-      <div className="space-y-4">
-        {/* Face Scanner Status Indicator Row */}
-        <div className="flex justify-between items-center border-b border-white/[0.04] pb-2">
-          <span className="text-sm text-zinc-400">Face Scanner</span>
-
-          <span
-            className={`flex items-center gap-1.5 text-sm font-medium ${
-              isRecognized ? "text-emerald-400" : "text-amber-400"
-            }`}
-          >
-            <span
-              className={`h-2 w-2 rounded-full animate-pulse ${
-                isRecognized ? "bg-emerald-400" : "bg-amber-400"
-              }`}
-            />
-            {isRecognized ? "Detected" : "Searching"}
-          </span>
-        </div>
-
-        {/* System Mode Context Row */}
-        <div className="flex justify-between items-center border-b border-white/[0.04] pb-2">
-          <span className="text-sm text-zinc-400">System Mode</span>
-
-          <span className="text-sm font-medium font-mono text-zinc-300">
-            {isRecognized ? "Authenticated" : "Guest Sandbox"}
-          </span>
-        </div>
-
-        {/* Identity Token Display Row */}
-        <div className="flex justify-between items-center">
-          <span className="text-sm text-zinc-400">Current Session</span>
-
-          <span className="text-sm font-bold tracking-wider text-cyan-400 font-mono">
-            {userName.toUpperCase()}
-          </span>
-        </div>
+      {/* System Status Metrics Footer Layout */}
+      <div className="mt-6 border-t border-white/[0.04] pt-4 flex items-center justify-between text-[10px] font-mono tracking-widest text-zinc-500 uppercase font-bold">
+        <span>Cloud Pipeline</span>
+        <span className="flex items-center gap-1.5 text-cyan-400 font-black">
+          <span className="h-1.5 w-1.5 rounded-full bg-cyan-400 animate-pulse" />
+          Ready
+        </span>
       </div>
     </GlassCard>
   );
