@@ -1,3 +1,4 @@
+// app/page.tsx
 'use client';
 
 import { useRouter } from "next/navigation";
@@ -383,8 +384,7 @@ export default function Home() {
   // ==========================================
   if (!user) {
     return (
-      /* REMOVED touch-none so that input focus requests successfully clear to device layers */
-      <div className="min-h-screen w-screen bg-black text-white flex flex-col items-center justify-center p-6 select-none relative overflow-hidden overscroll-none">
+      <div className="min-h-[100dvh] h-[100dvh] w-screen bg-black text-white flex flex-col items-center justify-center p-6 select-none relative overflow-hidden overscroll-none fixed inset-0">
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(24,24,27,0.4)_0%,transparent_70%)] pointer-events-none" />
         
         <div className="w-full max-w-sm bg-zinc-950 border border-zinc-900 p-8 rounded-3xl backdrop-blur-xl shadow-[0_0_50px_rgba(0,0,0,0.8)] z-10 flex flex-col gap-6">
@@ -416,7 +416,7 @@ export default function Home() {
                 <button
                   onClick={handleVerifyFingerprint}
                   disabled={scanLoading || passwordLoading}
-                  className={`w-full py-4 rounded-xl font-mono text-xs font-bold uppercase tracking-wider transition-all border ${
+                  className={`w-full py-4 rounded-xl font-mono text-xs font-bold uppercase tracking-wider transition-all border cursor-pointer ${
                     scanLoading 
                       ? "bg-zinc-900 text-zinc-600 border-zinc-800 cursor-not-allowed" 
                       : "bg-white text-black border-white hover:bg-zinc-200 active:scale-[0.98]"
@@ -447,7 +447,7 @@ export default function Home() {
                     <button
                       type="submit"
                       disabled={passwordLoading || !loginPassword}
-                      className="w-full py-2.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 disabled:opacity-30 transition-all font-mono font-bold text-xs uppercase tracking-wider rounded-xl"
+                      className="w-full py-2.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 disabled:opacity-30 transition-all font-mono font-bold text-xs uppercase tracking-wider rounded-xl cursor-pointer"
                     >
                       {passwordLoading ? "Verifying String..." : "Verify Passkey"}
                     </button>
@@ -456,11 +456,12 @@ export default function Home() {
               </AnimatePresence>
 
               <button 
+                type="button"
                 onClick={() => {
                   setAuthMode('register');
                   setAuthError(null);
                 }} 
-                className="text-[10px] text-zinc-500 hover:text-zinc-400 font-mono tracking-wide underline text-center mt-2"
+                className="text-[10px] text-zinc-500 hover:text-zinc-400 font-mono tracking-wide underline text-center mt-2 cursor-pointer bg-transparent border-0 outline-none"
               >
                 No Admin Profile Mapped? Register Node Here
               </button>
@@ -498,7 +499,7 @@ export default function Home() {
                   type="button" 
                   disabled={scanLoading || !regFingerId}
                   onClick={handleScanRegistrationFinger}
-                  className="px-3 py-2.5 bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 disabled:opacity-40 rounded-lg text-[10px] font-mono uppercase font-bold tracking-wider text-zinc-300 transition-colors"
+                  className="px-3 py-2.5 bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 disabled:opacity-40 rounded-lg text-[10px] font-mono uppercase font-bold tracking-wider text-zinc-300 transition-colors cursor-pointer"
                 >
                   {scanLoading ? "Scanning..." : isFingerScanned ? "Scanned ✓" : "Scan Array"}
                 </button>
@@ -506,7 +507,7 @@ export default function Home() {
 
               <button
                 type="submit"
-                className="w-full py-3 bg-white text-black hover:bg-zinc-200 transition-colors rounded-xl font-mono font-bold text-xs uppercase tracking-wider mt-2"
+                className="w-full py-3 bg-white text-black hover:bg-zinc-200 transition-colors rounded-xl font-mono font-bold text-xs uppercase tracking-wider mt-2 cursor-pointer"
               >
                 Provision Identity Node
               </button>
@@ -517,7 +518,7 @@ export default function Home() {
                   setAuthMode('login');
                   setAuthError(null);
                 }} 
-                className="text-[10px] text-zinc-500 hover:text-zinc-400 font-mono tracking-wide underline text-center mt-2"
+                className="text-[10px] text-zinc-500 hover:text-zinc-400 font-mono tracking-wide underline text-center mt-2 cursor-pointer bg-transparent border-0 outline-none"
               >
                 Abort & Return to Identity Terminal
               </button>
@@ -534,7 +535,7 @@ export default function Home() {
   return (
     <div 
       onDoubleClick={handleWakeGesture} 
-      className="h-screen w-screen bg-black select-none relative overflow-hidden overscroll-none"
+      className="h-[100dvh] w-screen bg-black select-none relative overflow-hidden overscroll-none fixed inset-0"
     >
       {/* Dynamic Top Core Identity Tracker & Lock Assets centered header overlay */}
       <div className="absolute top-8 inset-x-0 mx-auto z-50 max-w-xl flex items-center justify-between drop-shadow-[0_2px_8px_rgba(0,0,0,1)] bg-zinc-950/40 backdrop-blur-md border border-zinc-900/80 px-5 py-3 rounded-2xl pointer-events-auto">
@@ -554,7 +555,7 @@ export default function Home() {
         
         <button 
           onClick={() => setUser(null)}
-          className="px-3 py-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 rounded-xl text-[10px] font-mono tracking-wider text-zinc-400 hover:text-red-400 transition-all active:scale-95"
+          className="px-3 py-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 rounded-xl text-[10px] font-mono tracking-wider text-zinc-400 hover:text-red-400 transition-all active:scale-95 cursor-pointer"
         >
           LOCK ENGINE
         </button>
@@ -669,7 +670,7 @@ export default function Home() {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: 10 }}
                   onClick={scrollToTop}
-                  className="px-6 py-3 bg-zinc-900/90 border border-zinc-800 text-zinc-200 rounded-full font-mono text-xs flex items-center gap-2 hover:bg-zinc-800 transition-colors shadow-lg active:scale-95"
+                  className="px-6 py-3 bg-zinc-900/90 border border-zinc-800 text-zinc-200 rounded-full font-mono text-xs flex items-center gap-2 hover:bg-zinc-800 transition-colors shadow-lg active:scale-95 cursor-pointer"
                 >
                   <span>▲</span> SCROLL TO TOP
                 </motion.button>
@@ -692,7 +693,6 @@ export default function Home() {
 
       {/* ── MODAL COMPONENT WINDOW CONTEXT PLACEMENT AREA (STUDENTS EXCLUSIVE) ── */}
       {showRegisterModal && (
-        /* REMOVED touch-none wrapper layer so tablet software keyboards can trigger on input focuses */
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 overscroll-none">
           <div className="bg-zinc-950 border border-zinc-800 rounded-2xl w-full max-w-sm p-6 min-h-[280px] flex flex-col justify-center shadow-2xl">
             
@@ -733,13 +733,13 @@ export default function Home() {
                     <button
                       type="button"
                       onClick={() => setShowRegisterModal(false)}
-                      className="flex-1 bg-zinc-900 text-zinc-400 border border-zinc-800 rounded-lg py-2 text-xs transition hover:text-white"
+                      className="flex-1 bg-zinc-900 text-zinc-400 border border-zinc-800 rounded-lg py-2 text-xs transition hover:text-white cursor-pointer"
                     >
                       Cancel
                     </button>
                     <button
                       type="submit"
-                      className="flex-1 bg-white text-black font-semibold rounded-lg py-2 text-xs transition hover:bg-zinc-200"
+                      className="flex-1 bg-white text-black font-semibold rounded-lg py-2 text-xs transition hover:bg-zinc-200 cursor-pointer"
                     >
                       Next: Scan Card
                     </button>
