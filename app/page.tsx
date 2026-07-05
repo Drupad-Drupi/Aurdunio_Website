@@ -32,7 +32,7 @@ export default function Home() {
   // ── 2FA MULTI-FACTOR ENGINE STATE ──
   const [twoFactorPending, setTwoFactorPending] = useState<boolean>(false);
   const [pendingUser, setPendingUser] = useState<any>(null);
-  const [faceStatus, setFaceStatus] = useState<string>("Initializing Camera Vector Layer...");
+  const [faceStatus, setFaceStatus] = useState("Initializing Camera Vector Layer...");
   const [modelsLoaded, setModelsLoaded] = useState<boolean>(false);
   
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -304,7 +304,7 @@ export default function Home() {
       }
 
       if (detections.length > 0) {
-        setFaceStatus("Target Acquired. Verifying identity token...");
+        setFaceStatus("Target Acquired. Processing identity verification...");
         const faceDescriptor = detections[0].descriptor;
 
         try {
@@ -313,10 +313,10 @@ export default function Home() {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ 
               descriptor: Array.from(faceDescriptor),
-              // FIX Applied: Correctly map finger_id from database payload to verify route handler tracking indices
               userId: pendingUser?.finger_id || pendingUser?.id || pendingUser?._id 
             }),
           });
+          
           const data = await res.json();
 
           if (data.success) {
@@ -332,15 +332,17 @@ export default function Home() {
             setPendingUser(null);
             lastActivity.current = Date.now();
           } else {
-            setFaceStatus("Identity token mismatch. Keep looking at scanner...");
+            // Displays real Supabase response failures explicitly on screen
+            setFaceStatus(`Verification Rejected: ${data.error || data.message || "Matrix mismatch"}`);
           }
         } catch (err) {
           console.error("2FA communication link issue:", err);
+          setFaceStatus("Network link error trying to verify face matrix.");
         }
       } else {
         setFaceStatus("Searching for facial matrix vectors...");
       }
-    }, 300);
+    }, 400);
   };
 
   // ── ENROLLMENT FACE SCAN TRACKING LOOP ──
@@ -420,8 +422,8 @@ export default function Home() {
         setAuthError(data.message || "Fingerprint array template match failed.");
         setShowPasswordFallback(true);
       }
-    } catch (err: any) {
-      setAuthError("ESP32 link offline or processing timeout. Please use password override.");
+    } catch (err) {
+      setAuthError("Hardware scanning connection error. Try password fallback link.");
       setShowPasswordFallback(true);
     } finally {
       setScanLoading(false);
@@ -540,7 +542,7 @@ export default function Home() {
         alert(`Error: ${data.message || "Hardware execution failed."}`);
         setRegStep("form");
       }
-    } catch (err) {
+    } catch {
       alert("Registration failed. Make sure backend is running.");
       setRegStep("form");
     }
@@ -595,7 +597,7 @@ export default function Home() {
                 <span className="text-[10px] font-mono text-amber-500 uppercase tracking-widest animate-pulse">
                   [ 2FA Multi-Factor Active ]
                 </span>
-                <p className="text-zinc-400 font-mono text-xs mt-1">{faceStatus}</p>
+                <p className="text-zinc-400 font-mono text-xs mt-1 min-h-[32px] break-words max-w-[280px]">{faceStatus}</p>
               </div>
 
               <div className="relative w-full aspect-video bg-zinc-900 border border-zinc-800 rounded-xl overflow-hidden shadow-inner flex items-center justify-center">
