@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import * as faceapi from "face-api.js";
-import { API_BASE_URL } from "@/lib/config";
 
 export default function FaceAuthPage() {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -15,7 +14,7 @@ export default function FaceAuthPage() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [pendingUser, setPendingUser] = useState<any>(null);
 
-  // Core orchestration refs to prevent race conditions and tracking states across intervals
+  // Core orchestration refs to prevent overlapping requests and race conditions
   const isVerifying = useRef(false);
   const faceStableTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const isFaceStable = useRef(false);
@@ -67,7 +66,7 @@ export default function FaceAuthPage() {
     };
   }, []);
 
-  // 2. Control Webcam Stream Lifecycle (Step 5: Lowered camera resolution for high performance)
+  // 2. Control Webcam Stream Lifecycle (Optimized camera resolution for iPad edge execution)
   const startVideo = () => {
     navigator.mediaDevices
       .getUserMedia({ 
@@ -98,15 +97,16 @@ export default function FaceAuthPage() {
     }
   };
 
-  // Dedicated single matrix processing block (Step 6 & 10)
-  const verifyFaceBiometrics = async (userId: string) => {
+  // Dedicated single matrix processing block
+  const verifyFaceBiometrics = async (fingerId: number | string) => {
+    // Problem 3 Fix: Concurrency guard immediately blocks overlapping cycles
     if (!videoRef.current || isVerifying.current) return;
     
     isVerifying.current = true;
     setStatus("Generating face matrix descriptor...");
 
     try {
-      // Step 6: Generate descriptor exactly ONCE after stabilization is complete
+      // Problem 5 Fix: Constrained input size to 224 for dramatic processing gains
       const detectionWithDescriptor = await faceapi
         .detectSingleFace(
           videoRef.current, 
@@ -124,17 +124,18 @@ export default function FaceAuthPage() {
 
       setStatus("Validating 2FA token with secure vault...");
 
-      // Step 10: Setup a strict 3-second backend verification timeout
+      // Strict 3-second backend verification network timeout controller
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 3000);
 
-      const res = await fetch(`${API_BASE_URL}/api/face/verify`, {
+      // Problem 1 Fix: Removed API_BASE_URL prefix. Calling internal Next.js API route directly.
+      const res = await fetch("/api/face/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         signal: controller.signal,
         body: JSON.stringify({ 
           descriptor: Array.from(detectionWithDescriptor.descriptor),
-          userId: userId
+          userId: fingerId // Problem 4 Fix: Explicitly sending finger_id mapping match
         }),
       });
       
@@ -143,7 +144,7 @@ export default function FaceAuthPage() {
       
       if (data.success) {
         setStatus("2FA Success! Syncing session profile...");
-        stopVideo(); // Step 8: Kill camera stream lines instantly to free memory
+        stopVideo(); // Kill camera tracks instantly
         
         localStorage.removeItem("pending_2fa_user");
         localStorage.setItem("reflect_user_session", JSON.stringify(pendingUser));
@@ -177,19 +178,18 @@ export default function FaceAuthPage() {
     
     faceapi.matchDimensions(canvasRef.current, displaySize);
 
-    // Step 3: Lowered detection loop check down to a steady 500ms intervals
+    // Execution rate lowered down to steady 500ms intervals to manage device thermal limits
     const intervalId = setInterval(async () => {
-      // Step 2: Skip reading if a network verification payload is already processing
+      // Skip loop iterations if a network verification request payload is already in-flight
       if (!videoRef.current || isVerifying.current) return; 
 
-      // Step 4: Run rapid lightweight checks using 224 input boundaries
+      // Problem 5 Fix: Fast micro-inference utilizing identical 224 boundaries
       const detections = await faceapi.detectAllFaces(
         videoRef.current, 
         new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.6 })
       );
 
-      // Step 7: Drawing complex landmarks has been removed to conserve processing loops. 
-      // Only the structural bounding tracking container is preserved.
+      // Simple UI overlay update (Landmarks removed for performance)
       const canvas = canvasRef.current;
       if (canvas) {
         const ctx = canvas.getContext("2d");
@@ -200,10 +200,11 @@ export default function FaceAuthPage() {
         }
       }
 
-      const targetId = pendingUser?.id || pendingUser?._id;
+      // Problem 4 Fix: Extract finger_id directly from the stage 1 context
+      const targetFingerId = pendingUser?.finger_id;
 
-      if (detections.length > 0 && targetId) {
-        // Step 1: Enforce a 1-second visual stability window
+      if (detections.length > 0 && targetFingerId) {
+        // Enforce a 1-second visual stability window before capturing descriptor matrix
         if (!isFaceStable.current) {
           isFaceStable.current = true;
           setStatus("Face targeted. Stand still for 1s...");
@@ -211,11 +212,10 @@ export default function FaceAuthPage() {
           if (faceStableTimeoutRef.current) clearTimeout(faceStableTimeoutRef.current);
           
           faceStableTimeoutRef.current = setTimeout(() => {
-            verifyFaceBiometrics(targetId);
+            verifyFaceBiometrics(targetFingerId);
           }, 1000);
         }
       } else {
-        // Wipe tracking references if subject breaks alignment
         if (faceStableTimeoutRef.current) {
           clearTimeout(faceStableTimeoutRef.current);
           faceStableTimeoutRef.current = null;
@@ -234,7 +234,6 @@ export default function FaceAuthPage() {
 
       <div className="w-full max-w-lg bg-zinc-950 border border-zinc-900 p-8 rounded-3xl backdrop-blur-xl shadow-[0_0_50px_rgba(0,0,0,0.8)] z-10 flex flex-col gap-6 items-center">
         
-        {/* Terminal Header */}
         <div className="text-center flex flex-col gap-1 w-full">
           <span className="text-[10px] font-mono tracking-widest text-amber-500 uppercase">
             [ Security Stage 2: Multi-Factor Authentication ]
@@ -247,14 +246,12 @@ export default function FaceAuthPage() {
           </p>
         </div>
 
-        {/* Diagnostic Status Box */}
         {authError && (
           <div className="w-full bg-red-950/20 border border-red-900/50 text-red-400 p-3 rounded-xl text-center text-xs font-mono">
             ⚠ {authError}
           </div>
         )}
 
-        {/* Video Sandbox Frame */}
         <div className="relative w-full aspect-video bg-zinc-900 border border-zinc-800 rounded-2xl overflow-hidden shadow-inner flex items-center justify-center">
           {isLoading && (
             <div className="absolute z-20 flex flex-col items-center gap-2">
@@ -277,14 +274,12 @@ export default function FaceAuthPage() {
           />
         </div>
 
-        {/* User Identity Focus */}
         {pendingUser && (
           <p className="text-[10px] font-mono text-zinc-500">
             Target User: <span className="text-zinc-300 font-bold uppercase">{pendingUser.name}</span>
           </p>
         )}
 
-        {/* Emergency Abort Sequence */}
         <button
           onClick={() => {
             stopVideo();
