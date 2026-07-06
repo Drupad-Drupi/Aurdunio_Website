@@ -14,7 +14,7 @@ export default function FaceAuthPage() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [pendingUser, setPendingUser] = useState<any>(null);
 
-  // Core orchestration refs to prevent overlapping requests and race conditions
+  // Core orchestration refs to completely isolate background async tasks from structural loops
   const isVerifying = useRef(false);
   const faceStableTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const isFaceStable = useRef(false);
@@ -94,19 +94,20 @@ export default function FaceAuthPage() {
     if (videoRef.current && videoRef.current.srcObject) {
       const stream = videoRef.current.srcObject as MediaStream;
       stream.getTracks().forEach((track) => track.stop());
+      videoRef.current.srcObject = null;
     }
   };
 
   // Dedicated single matrix processing block
   const verifyFaceBiometrics = async (fingerId: number | string) => {
-    // Problem 3 Fix: Concurrency guard immediately blocks overlapping cycles
+    // Concurrency guard checks state references directly to block overlaying thread payloads
     if (!videoRef.current || isVerifying.current) return;
     
     isVerifying.current = true;
     setStatus("Generating face matrix descriptor...");
 
     try {
-      // Problem 5 Fix: Constrained input size to 224 for dramatic processing gains
+      // Step 6 Custom Optimization: Pull structural descriptor precisely once
       const detectionWithDescriptor = await faceapi
         .detectSingleFace(
           videoRef.current, 
@@ -124,33 +125,39 @@ export default function FaceAuthPage() {
 
       setStatus("Validating 2FA token with secure vault...");
 
-      // Strict 3-second backend verification network timeout controller
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 3000);
 
-      // Problem 1 Fix: Removed API_BASE_URL prefix. Calling internal Next.js API route directly.
       const res = await fetch("/api/face/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         signal: controller.signal,
         body: JSON.stringify({ 
           descriptor: Array.from(detectionWithDescriptor.descriptor),
-          userId: fingerId // Problem 4 Fix: Explicitly sending finger_id mapping match
+          userId: fingerId 
         }),
       });
       
       clearTimeout(timeoutId);
       const data = await res.json();
       
-      if (data.success) {
+      console.log("Verification Result:", data);
+
+      if (data.verified) {
+        console.log("Distance:", data.distance);
         setStatus("2FA Success! Syncing session profile...");
-        stopVideo(); // Kill camera tracks instantly
+        
+        // Explicitly clear stream instances before modifying the layout tree routes
+        stopVideo(); 
         
         localStorage.removeItem("pending_2fa_user");
         localStorage.setItem("reflect_user_session", JSON.stringify(pendingUser));
         
-        router.push('/'); 
+        router.push("/dashboard"); 
       } else {
+        console.log("Distance:", data.distance);
+        alert("❌ Face not recognized");
+        
         setStatus("Biometric mismatch. Keep face steady to retry...");
         isVerifying.current = false;
         isFaceStable.current = false;
@@ -178,18 +185,15 @@ export default function FaceAuthPage() {
     
     faceapi.matchDimensions(canvasRef.current, displaySize);
 
-    // Execution rate lowered down to steady 500ms intervals to manage device thermal limits
+    // Iteration checks rate controlled to 500ms bounds to minimize device CPU thrashing
     const intervalId = setInterval(async () => {
-      // Skip loop iterations if a network verification request payload is already in-flight
       if (!videoRef.current || isVerifying.current) return; 
 
-      // Problem 5 Fix: Fast micro-inference utilizing identical 224 boundaries
       const detections = await faceapi.detectAllFaces(
         videoRef.current, 
         new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.6 })
       );
 
-      // Simple UI overlay update (Landmarks removed for performance)
       const canvas = canvasRef.current;
       if (canvas) {
         const ctx = canvas.getContext("2d");
@@ -200,11 +204,9 @@ export default function FaceAuthPage() {
         }
       }
 
-      // Problem 4 Fix: Extract finger_id directly from the stage 1 context
       const targetFingerId = pendingUser?.finger_id;
 
       if (detections.length > 0 && targetFingerId) {
-        // Enforce a 1-second visual stability window before capturing descriptor matrix
         if (!isFaceStable.current) {
           isFaceStable.current = true;
           setStatus("Face targeted. Stand still for 1s...");
