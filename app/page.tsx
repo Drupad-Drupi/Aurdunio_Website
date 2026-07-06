@@ -308,7 +308,7 @@ export default function Home() {
         const faceDescriptor = detections[0].descriptor;
 
         try {
-          const res = await fetch(`${API_BASE_URL}/api/face/verify`, {
+          const res = await fetch(`/api/face/verify`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ 
