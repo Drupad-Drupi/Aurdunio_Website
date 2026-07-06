@@ -1,15 +1,23 @@
 import { NextResponse } from "next/server";
-
-export async function GET() {
-  return NextResponse.json({
-    success: true,
-    message: "Face Verify Route Working",
-  });
-}
+import { supabase } from "@/lib/supabase";
 
 export async function POST() {
-  return NextResponse.json({
-    success: true,
-    message: "POST Working",
-  });
+  try {
+    const { data, error } = await supabase
+      .from("fingerprints")
+      .select("*")
+      .limit(1);
+
+    return NextResponse.json({
+      success: true,
+      data,
+      error,
+    });
+
+  } catch (err: any) {
+    return NextResponse.json({
+      success: false,
+      error: err.message,
+    });
+  }
 }
